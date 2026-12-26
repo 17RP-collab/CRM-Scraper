@@ -3,7 +3,7 @@ import * as M from '../kern/modell.js';
 import { fmt } from '../kern/zeit.js';
 import { ICONS } from '../icons.js';
 import * as Sp from '../speicher.js';
-export const VERSION = '2.1.1';
+export const VERSION = '2.1.3';
 export const A = { S: null, s: null, L: [], je: {}, uebung: false, seite: 'heute', teil: '', entwurf: {}, wahl: new Set(), filter: {}, offen: {}, addon: null, addonWeb: false, fehler: '', gkal: [], lauf: null, geaendert: false };
 export const $ = (q, r = document) => r.querySelector(q), $$ = (q, r = document) => [...r.querySelectorAll(q)];
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -65,7 +65,7 @@ let letzte = '';
 export function zeichne() {
   const m = $('main'); if (!A.S || !m || !seiten[A.seite]) return;
   const hier = A.seite + '/' + A.teil, gleich = hier === letzte, oben = gleich ? $$('[data-rolle],main', document).map((e) => [e.dataset.rolle || 'main', e.scrollTop, e.scrollLeft]) : [];
-  const halt = gleich ? $$('[data-halt]', m).map((e) => [e.id, e.value]) : [], f = gleich && m.contains(document.activeElement) ? document.activeElement : null, fid = f && f.id, sel = f && 'selectionStart' in f ? (() => { try { return [f.selectionStart, f.selectionEnd]; } catch { return null; } })() : null;
+  const halt = gleich ? $$('[data-halt]:not([data-i=entwurf])', m).map((e) => [e.id, e.value]) : [], f = gleich && m.contains(document.activeElement) ? document.activeElement : null, fid = f && f.id, sel = f && 'selectionStart' in f ? (() => { try { return [f.selectionStart, f.selectionEnd]; } catch { return null; } })() : null;
   if (gleich) $$('details[id]', m).forEach((d) => { A.offen[hier + d.id] = d.open; });
   const s = seiten[A.seite]; m.className = s.voll && s.voll() ? 'voll' : ''; let h; try { h = s.html(A.teil); } catch (e) { console.error(e); h = `<div class="seite"><h1>Diese Seite hat einen Fehler</h1><p>Deine Daten sind gespeichert.</p><p class="mu sm">${esc(e.message)}</p>${knopf('Neu laden', 'neuLaden')}</div>`; }
   m.innerHTML = h; $$('details[id]', m).forEach((d) => { if (hier + d.id in A.offen) d.open = A.offen[hier + d.id]; });
