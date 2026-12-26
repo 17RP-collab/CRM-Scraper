@@ -14,6 +14,16 @@ export function naechsteNr(S, art, tag, s) { const j = String(tag).slice(0, 4), 
 export const doppelteNr = (S) => { const z = {}; for (const b of alle(S)) z[b.nr] = (z[b.nr] || 0) + 1; return Object.keys(z).filter((k) => z[k] > 1); };
 export const liste = (S) => alle(S).sort((a, b) => String(b.datum).localeCompare(String(a.datum)) || b.ts - a.ts);
 export const ueberfaellig = (b, heute) => b.art === 'rechnung' && b.stand === 'offen' && b.bis && b.bis < heute;
+/* Mahnstufen stehen in der Rechnung: mahn = [{ s: Stufe 1 bis 3, am, bis, geb }] */
+export const MAHN = { 1: 'Zahlungserinnerung', 2: '1. Mahnung', 3: 'Letzte Mahnung' };
+export const mahnungen = (b) => (Array.isArray(b.mahn) ? b.mahn : []).filter((m) => m && MAHN[m.s] && /^\d{4}-\d\d-\d\d$/.test(m.am) && /^\d{4}-\d\d-\d\d$/.test(m.bis)).map((m) => ({ s: +m.s, am: m.am, bis: m.bis, geb: Math.min(500, Math.max(0, +m.geb || 0)) }));
+export const letzteMahnung = (b) => mahnungen(b).at(-1) || null;
+/* Bis wann läuft die Frist gerade, und ist wieder etwas zu tun? */
+export const fristBis = (b) => (letzteMahnung(b) || b).bis;
+export const mahnDran = (b, heute) => ueberfaellig(b, heute) && fristBis(b) < heute;
+export const naechsteStufe = (b) => { const m = letzteMahnung(b); return !m ? 1 : m.s < 3 ? m.s + 1 : 0; };
+export const offenerBetrag = (b) => (Math.round(summe(b).brutto * 100) + mahnungen(b).reduce((s, m) => s + Math.round(m.geb * 100), 0)) / 100;
+export const mahnName = (b, m) => `${MAHN[m.s]}-${b.nr}.pdf`.replace(/[^\w.-]+/g, '-').replace(/^-+/, '');
 export const abgelaufen = (b, heute) => b.art === 'angebot' && b.stand === 'offen' && b.bis && b.bis < heute;
 export const plusTag = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + (+n || 0)); return d.toISOString().slice(0, 10); };
 /* IBAN mit Prüfziffer */
@@ -48,6 +58,18 @@ export function pdf(b) {
   const n = P.S.length, fuss = [v.name, v.iban && `IBAN ${v.iban.replace(/\s/g, '').replace(/.{4}(?=.)/g, '$& ')}`, v.bank, v.ustid ? `USt-IdNr. ${v.ustid}` : v.steuernr && `Steuernummer ${v.steuernr}`].filter(Boolean).join('   ·   ');
   P.S.forEach((o, i) => { P.o = o; P.linie(L, 782, R); umbruch(fuss, n > 1 ? 400 : R - L, 8).slice(0, 2).forEach((z, j) => P.text(L, 796 + j * 11, z, { g: 8, f: GRAU })); if (n > 1) P.text(R, 796, `Seite ${i + 1} von ${n}`, { g: 8, f: GRAU, rechts: true }); });
   return P.bytes();
+}
+/* Mahnschreiben auf einer Seite, immer deutsch wie die Rechnung */
+export function mahnPdf(b, m) {
+  const v = b.von, a = b.an, P = new Pdf(`${MAHN[m.s]} ${b.nr}`), M_ = mahnungen(b).filter((x) => x.s <= m.s && x.am <= m.am), offen = (Math.round(summe(b).brutto * 100) + M_.reduce((s, x) => s + Math.round(x.geb * 100), 0)) / 100; let y = 146;
+  P.text(L, 60, v.name, { g: 15, fett: true, f: GRUEN }); [v.str, [v.plz, v.ort].filter(Boolean).join(' '), v.tel, v.mail].filter(Boolean).forEach((t, i) => P.text(R, 54 + i * 12, t, { g: 8.5, f: GRAU, rechts: true })); P.text(L, 128, [v.name, v.str, [v.plz, v.ort].filter(Boolean).join(' ')].filter(Boolean).join(', ').slice(0, 95), { g: 7, f: GRAU });
+  for (const t of [a.firma, a.person, a.str, [a.plz, a.ort].filter(Boolean).join(' ')].filter(Boolean)) for (const z of umbruch(t, 250, 10.5).slice(0, 2)) { P.text(L, y, z, { g: 10.5 }); y += 14; }
+  P.text(350, 146, 'Datum', { g: 9, f: GRAU }); P.text(425, 146, dat(m.am), { g: 9 }); P.text(350, 159, 'Rechnung', { g: 9, f: GRAU }); P.text(425, 159, b.nr, { g: 9 }); y = 243; P.text(L, y, `${MAHN[m.s]} zur Rechnung ${b.nr}`, { g: 17, fett: true }); y += 28;
+  const absatz = (t) => { for (const z of umbruch(t, R - L, 10)) { P.text(L, y, z, { g: 10 }); y += 14; } y += 8; }, zeile = (k, w, fett) => { P.text(L, y, k, { g: 10, fett }); P.text(R, y, w, { g: 10, fett, rechts: true }); y += 8; P.linie(L, y - 3, R); y += 12; };
+  absatz(m.s === 1 ? `für die Rechnung ${b.nr} vom ${dat(b.datum)} habe ich noch keinen Zahlungseingang gefunden. Sicher ist es nur untergegangen.` : m.s === 2 ? `trotz meiner Erinnerung ist die Rechnung ${b.nr} vom ${dat(b.datum)} noch offen. Sie war am ${dat(b.bis)} fällig.` : `die Rechnung ${b.nr} vom ${dat(b.datum)} ist trotz mehrerer Schreiben noch immer offen. Dies ist meine letzte Mahnung.`);
+  zeile(`Rechnung ${b.nr}, fällig am ${dat(b.bis)}`, eur(summe(b).brutto)); for (const x of M_) if (x.geb) zeile(`Mahngebühr vom ${dat(x.am)}`, eur(x.geb)); zeile('Offener Betrag', eur(offen), true); y += 10;
+  absatz(`Bitte überweisen Sie ${eur(offen)} bis zum ${dat(m.bis)}${v.iban ? ` auf das unten genannte Konto. Verwendungszweck: ${b.nr}` : ''}.`); if (m.s === 3) absatz('Geht der Betrag bis dahin nicht ein, behalte ich mir ein gerichtliches Mahnverfahren vor.'); absatz('Haben Sie inzwischen bezahlt? Dann ist dieses Schreiben erledigt.'); absatz('Mit freundlichen Grüßen'); absatz(v.name);
+  P.linie(L, 782, R); umbruch([v.name, v.iban && `IBAN ${v.iban.replace(/\s/g, '').replace(/.{4}(?=.)/g, '$& ')}`, v.bank].filter(Boolean).join('   ·   '), R - L, 8).slice(0, 2).forEach((z, j) => P.text(L, 796 + j * 11, z, { g: 8, f: GRAU })); return P.bytes();
 }
 /* Ein Beleg aus einer Datei oder vom anderen Gerät: nur bekannte Felder in erwarteter Form */
 export const gueltig = (b) => !!(b && ARTEN[b.art] && Array.isArray(b.pos) && b.an && b.von && b.nr);

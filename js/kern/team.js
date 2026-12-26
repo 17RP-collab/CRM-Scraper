@@ -2,7 +2,7 @@
  * Jede Seite schreibt nur eigene Datensätze. Die Kennung beginnt mit Team und Verfasser: <team>|<a oder b>|<Art>|<Schlüssel>.
  *   l = Zuteilung (akt „zu“ oder „ab“, mit Firmendaten), n = Notiz, s = Stand beim Bearbeiter, k = Kennzahlen schon kontaktierter Firmen
  * Vom Partner werden nur Datensätze mit seinem Buchstaben angenommen, deshalb kann niemand fremde Notizen ändern. */
-import { neueId, setze, setzeMeta, meta, stufeName, STUFEN } from './modell.js';
+import { neueId, setze, setzeMeta, meta, stufeName, stufeUeblich, stufeHier, STUFEN0 } from './modell.js';
 import { webOk, instaName, instaLink } from './text.js';
 import { normTel, telOk, mailOk } from './kontakt.js';
 import { crmIndex, schluessel } from './treffer.js';
@@ -32,7 +32,7 @@ export function satzSauber(r, tid, w, now = Date.now()) {
   const p = r && typeof r === 'object' && teile(r.id); if (!p || p.t !== tid || p.w !== w || !Number.isFinite(r.u) || r.u > now + 864e5) return null; const b = { id: r.id, u: Math.round(r.u) }; /* Rückgängig gemachte Zuteilung zählt als zurückgeholt */ if (r.x) return p.art === 'l' ? { ...b, akt: 'ab', von: w, ts: Math.min(b.u, now) } : { ...b, x: 1 };
   if (p.art === 'l') return !['zu', 'ab'].includes(r.akt) ? null : { ...b, ts: zeit(r.ts), akt: r.akt, ...(r.akt === 'ab' ? { von: r.von === 'b' ? 'b' : 'a' } : { d: { k: kundeSauber(r.d, now).kunde, ads: adsSauber((r.d || {}).ads, now), gads: gadsSauber((r.d || {}).gads, now) } }) };
   if (p.art === 'n') { const t = txt(r.t, 4000); return ID.test(r.g || '') && t ? { ...b, g: r.g, ts: Math.min(zeit(r.ts), now + 6e5), t } : null; }
-  if (p.art === 's') return { ...b, stufe: STUFEN.some(([k]) => k === r.stufe) ? r.stufe : 'neu', termin: zeit(r.termin), rueckruf: zeit(r.rueckruf), anrufe: Math.round(zahl(r.anrufe, 0, 1e4)), nachr: Math.round(zahl(r.nachr, 0, 1e4)), letzter: zeit(r.letzter), antwort: zeit(r.antwort), wert: zahl(r.wert, 0, 1e8), hatte: r.hatte ? 1 : 0, sperre: r.sperre ? 1 : 0 };
+  if (p.art === 's') return { ...b, stufe: STUFEN0.some(([k]) => k === r.stufe) ? r.stufe : 'neu', termin: zeit(r.termin), rueckruf: zeit(r.rueckruf), anrufe: Math.round(zahl(r.anrufe, 0, 1e4)), nachr: Math.round(zahl(r.nachr, 0, 1e4)), letzter: zeit(r.letzter), antwort: zeit(r.antwort), wert: zahl(r.wert, 0, 1e8), hatte: r.hatte ? 1 : 0, sperre: r.sperre ? 1 : 0 };
   return { ...b, h: liste(r.h, 4e4).filter((x) => /^[a-z0-9]{6,12}$/.test(x)) };
 }
 
@@ -78,10 +78,10 @@ export const notiz = (schreib, t, g, text, now = Date.now()) => schreib('team', 
 /* Zurückholen (der Zuteiler) oder zurückgeben (der Bearbeiter) */
 export function beenden(schreib, t, l, now = Date.now()) { schreib('team', { id: rid(t.id, t.ich, 'l', l.team.g), ts: nach(l, now), akt: 'ab', von: l.team.von === 'ich' ? t.ich : ANDERE[t.ich] }); if (l.team.stand && l.team.dran === 'du') standUebernehmen(schreib, l); }
 /* Kommt ein Lead zurück, gilt die Stufe, die der Partner erreicht hat */
-function standUebernehmen(schreib, l) { const s = l.team.stand; if (s.stufe !== 'neu' && s.stufe !== l.eigeneStufe) schreib('eintraege', { id: neueId(), k: l.id, ts: Date.now(), typ: 'status', stufe: s.stufe }); if (s.sperre) schreib.meta(l.id, 'sperre', Date.now()); }
+function standUebernehmen(schreib, l) { const s = l.team.stand; if (s.stufe !== 'neu' && s.stufe !== stufeUeblich(l.eigeneStufe) && stufeHier(s.stufe) !== l.eigeneStufe) schreib('eintraege', { id: neueId(), k: l.id, ts: Date.now(), typ: 'status', stufe: stufeHier(s.stufe) }); if (s.sperre) schreib.meta(l.id, 'sperre', Date.now()); }
 
 /* ---------- Abgleich ---------- */
-const standVon = (l) => ({ stufe: l.eigeneStufe || l.stufe, termin: l.termin || 0, rueckruf: l.rueckruf || 0, anrufe: l.versuche, nachr: l.nachrichten.length, letzter: l.letzterKontakt || 0, antwort: l.geantwortet || 0, wert: l.wert || 0, hatte: l.m.team && l.m.team.hatte ? 1 : 0, sperre: l.sperre ? 1 : 0 });
+const standVon = (l) => ({ stufe: stufeUeblich(l.eigeneStufe || l.stufe), termin: l.termin || 0, rueckruf: l.rueckruf || 0, anrufe: l.versuche, nachr: l.nachrichten.length, letzter: l.letzterKontakt || 0, antwort: l.geantwortet || 0, wert: l.wert || 0, hatte: l.m.team && l.m.team.hatte ? 1 : 0, sperre: l.sperre ? 1 : 0 });
 /* Eigenen Stand und die Kennzahlen fortschreiben, nur wenn sich etwas geändert hat. Gibt die Zahl der Änderungen zurück. */
 export function fortschreiben(S, s, L, now = Date.now()) {
   let n = 0; const gleich = (a, b) => a && !a.x && Object.keys(b).every((k) => JSON.stringify(a[k]) === JSON.stringify(b[k]));

@@ -63,14 +63,18 @@ export function kundeAus(t, alt, now = Date.now(), hat = {}) {
   const w = t.www || {}, a = alt && !alt.x ? alt : {};
   return { id: t.id, firma: t.name, branche: t.kategorien[0] || a.branche || t.wort, kategorien: t.kategorien, adresse: t.adresse, lat: t.lat, lng: t.lng, placeId: t.placeId, tel: [...new Set([t.tel, ...(w.tel || []), ...(a.tel || [])].filter(Boolean))].slice(0, 6), mail: [...new Set([...(w.mail || []), ...(a.mail || [])])].slice(0, 6), web: t.web || a.web || '', sterne: t.sterne, bewertungen: t.bewertungen, social: { ...(a.social || {}), ...socialVon(t) }, vorname: w.vor || a.vorname || '', nachname: w.nach || a.nachname || '', rolle: w.rolle || a.rolle || '', wort: t.wort, zeiten: t.zeiten && t.zeiten.length ? t.zeiten : a.zeiten || [], beschr: t.beschr || a.beschr || '', profil: t.voll ? profilMaengel(t, hat).map((x) => x[1]) : a.profil || null, pruef: w.pruef || a.pruef || null, quelle: 'Google Maps', zuerst: a.zuerst || now, gelesen: now };
 }
+/* Punkte je Merkmal: Schlüssel, Name, üblicher Wert. Ändern lassen sie sich in den Einstellungen, „scoreG“ hält nur die Abweichungen. */
+export const SCORE = [['ohneweb', 'Keine Website', 20], ['wenig', 'Keine oder unter 20 Bewertungen', 12], ['schwach', 'Unter 4 Sterne', 12], ['gut', 'Ab 4,5 Sterne und 50 Bewertungen', 6], ['ads', 'Schaltet Facebook-Ads', 14], ['ohneads', 'Keine Facebook-Ads gefunden', 8], ['gads', 'Schaltet Google-Ads', 8], ['webm', 'Website mit Schwächen, höchstens', 14], ['frei', 'Google-Profil nicht beansprucht', 6], ['mail', 'E-Mail vorhanden', 10], ['tel', 'Telefonnummer vorhanden', 6]];
+const ueblich = Object.fromEntries(SCORE.map(([k, , n]) => [k, n])); let G = ueblich;
+export function scoreSetzen(v) { G = { ...ueblich }; for (const k of Object.keys(ueblich)) if (v && Number.isFinite(v[k])) G[k] = Math.max(-40, Math.min(40, Math.round(v[k]))); }
 /* Lead-Score von 0 bis 100: Wie viel Bedarf hat die Firma, und wie gut ist sie erreichbar? Gilt für Treffer und für Kunden. */
 export function chance(x) {
-  const g = []; let p = 30; const plus = (n, t) => { p += n; g.push(t); }, mail = x.www ? mailVon(x) : x.mail || '';
-  if (!x.web) plus(20, 'Keine Website'); if (!x.sterne) plus(12, 'Noch keine Google-Bewertungen'); else if (x.bewertungen < 20) plus(12, `Erst ${x.bewertungen} Bewertungen`);
-  if (x.sterne && x.sterne < 4) plus(12, `Nur ${x.sterne.toLocaleString(sprache.ort)} Sterne`); else if (x.sterne >= 4.5 && x.bewertungen >= 50) plus(6, 'Gut bewertet, also gut im Geschäft');
-  if (x.ads && x.ads.status === 'ja') plus(14, 'Schaltet Ads, hat also Werbebudget'); else if (x.ads && !adsOffen(x.ads)) plus(8, 'Keine Facebook-Ads gefunden');
-  if (x.gads && x.gads.status === 'ja') plus(8, 'Schaltet Google-Ads'); const wm = webMaengel(x.pruef || (x.www || {}).pruef); if (x.web && wm.length >= 2) plus(Math.min(14, 4 + wm.length * 2), `Website mit ${wm.length} Schwächen`); if (x.frei) plus(6, 'Google-Profil nicht beansprucht');
-  if (mail) plus(10, 'E-Mail vorhanden'); if (x.tel) plus(6, 'Telefonnummer vorhanden');
-  return { punkte: x.zu ? 0 : Math.min(100, p), gruende: x.zu ? ['Dauerhaft geschlossen'] : g };
+  const g = []; let p = 30; const plus = (n, t) => { if (!n) return; p += n; g.push(t); }, mail = x.www ? mailVon(x) : x.mail || '';
+  if (!x.web) plus(G.ohneweb, 'Keine Website'); if (!x.sterne) plus(G.wenig, 'Noch keine Google-Bewertungen'); else if (x.bewertungen < 20) plus(G.wenig, `Erst ${x.bewertungen} Bewertungen`);
+  if (x.sterne && x.sterne < 4) plus(G.schwach, `Nur ${x.sterne.toLocaleString(sprache.ort)} Sterne`); else if (x.sterne >= 4.5 && x.bewertungen >= 50) plus(G.gut, 'Gut bewertet, also gut im Geschäft');
+  if (x.ads && x.ads.status === 'ja') plus(G.ads, 'Schaltet Ads, hat also Werbebudget'); else if (x.ads && !adsOffen(x.ads)) plus(G.ohneads, 'Keine Facebook-Ads gefunden');
+  if (x.gads && x.gads.status === 'ja') plus(G.gads, 'Schaltet Google-Ads'); const wm = webMaengel(x.pruef || (x.www || {}).pruef); if (x.web && wm.length >= 2) plus(Math.round((G.webm * Math.min(14, 4 + wm.length * 2)) / 14), `Website mit ${wm.length} Schwächen`); if (x.frei) plus(G.frei, 'Google-Profil nicht beansprucht');
+  if (mail) plus(G.mail, 'E-Mail vorhanden'); if (x.tel) plus(G.tel, 'Telefonnummer vorhanden');
+  return { punkte: x.zu ? 0 : Math.max(0, Math.min(100, p)), gruende: x.zu ? ['Dauerhaft geschlossen'] : g };
 }
 export const mapsLink = (k) => (k.placeId ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(k.firma || k.name || '')}&query_place_id=${encodeURIComponent(k.placeId)}` : /^g_0x[0-9a-f]+_0x[0-9a-f]+$/i.test(k.id || '') ? `https://www.google.com/maps?cid=${BigInt(k.id.split('_')[2])}` : '');

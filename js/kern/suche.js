@@ -1,5 +1,6 @@
 import { telFrage, telTreffer, telImText, sauber } from './kontakt.js';
 import { zu } from './modell.js';
+import { eigene } from './formular.js';
 import { falte, webKurz, instaName } from './text.js';
 import { kern } from './ads.js';
 export { falte };
@@ -20,7 +21,7 @@ export function treffer(l, q) {
   const n = falte(l.name); if (n.startsWith(f) || n.split(/[\s-]+/).some((x) => x.startsWith(f))) return 5;
   if (f.split(/\s+/).every((w) => n.includes(w))) return 4;
   const pq = telFrage(q); if (pq) return telTreffer(l.tel, pq) || telTreffer(l.tel2, pq) ? 5 : notizen(l).some((t) => telImText(t, pq)) ? 2 : 0;
-  if (falte(l.mail).includes(f) || falte(l.person).includes(f) || falte(l.branche).includes(f) || falte(`${l.f.plz} ${l.ort}`).includes(f) || falte(webKurz(l.web)).includes(f) || falte(instaName(l.f.instagram)).includes(f.replace(/^@/, '')) || l.tags.some((t) => falte(t).includes(f)) || falte(l.status).includes(f)) return 3;
+  if (falte(l.mail).includes(f) || falte(l.person).includes(f) || falte(l.branche).includes(f) || falte(`${l.f.plz} ${l.ort}`).includes(f) || falte(webKurz(l.web)).includes(f) || falte(instaName(l.f.instagram)).includes(f.replace(/^@/, '')) || l.tags.some((t) => falte(t).includes(f)) || falte(l.status).includes(f) || eigene().some((x) => l.f[x.k] && falte(l.f[x.k]).includes(f))) return 3;
   return f.length >= 3 && notizen(l).some((t) => falte(t).includes(f)) ? 2 : 0;
 }
 export const suche = (L, q) => L.map((l) => [treffer(l, q), l]).filter(([t]) => t).sort((a, b) => b[0] - a[0] || zu(a[1]) - zu(b[1]) || a[1].name.localeCompare(b[1].name, 'de')).map(([, l]) => l);
@@ -30,6 +31,6 @@ export function aehnlich(L, q) {
   return L.map((l) => [pkt(l), l]).filter(([s]) => s < 9).sort((a, b) => a[0] - b[0]).slice(0, 5).map(([, l]) => l);
 }
 export function dubletten(L) {
-  const g = {}; for (const l of L) for (const k of [l.tel && l.tel.length >= 8 && 't' + l.tel, l.mail && 'm' + l.mail.toLowerCase(), l.firma && (l.f.plz || l.ort) && `f${kern(l.firma)}|${l.f.plz || falte(l.ort)}`].filter(Boolean)) (g[k] = g[k] || new Set()).add(l);
+  const g = {}; for (const l of L) for (const k of [l.tel && l.tel.length >= 8 && 't' + l.tel, l.mail && 'm' + l.mail.toLowerCase(), l.k && l.k.placeId && 'p' + l.k.placeId, l.web && (l.f.plz || l.ort) && `w${webKurz(l.web).toLowerCase()}|${l.f.plz || falte(l.ort)}`, l.firma && (l.f.plz || l.ort) && `f${kern(l.firma)}|${l.f.plz || falte(l.ort)}`].filter(Boolean)) (g[k] = g[k] || new Set()).add(l);
   const gesehen = new Set(); return Object.values(g).filter((s) => s.size > 1).map((s) => [...s]).filter((a) => { const k = a.map((l) => l.id).sort().join(); return !gesehen.has(k) && gesehen.add(k); });
 }

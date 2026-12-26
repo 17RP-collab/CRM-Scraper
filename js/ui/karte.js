@@ -18,3 +18,9 @@ export function treffer(T, beiWahl) {
   if (!karte) return; punkte.clearLayers();
   for (const t of T) if (t.lat != null) { const ads = t.ads && t.ads.status === 'ja', m = L.circleMarker([t.lat, t.lng], { radius: 6, color: '#fff', weight: 1.5, fillColor: ads ? '#d97706' : '#2563eb', fillOpacity: 0.95, bubblingMouseEvents: false }); m.bindTooltip(() => { const e = document.createElement('span'); e.textContent = `${t.name}${t.sterne ? `, ${t.sterne.toLocaleString(sprache.ort)} Sterne (${t.bewertungen})` : ''}${ads ? ', schaltet Ads' : ''}`; return e; }); m.on('click', () => beiWahl(t.id)); punkte.addLayer(m); }
 }
+/* Kunden auf der Karte. Der Ausschnitt springt nur, wenn sich die Auswahl ändert. */
+let auswahl = null; export const ausschnittNeu = () => { auswahl = null; };
+export function kundenPunkte(T) {
+  if (!karte) return; punkte.clearLayers(); karte.closePopup(); for (const t of T) { const m = L.circleMarker([t.lat, t.lng], { radius: 7, color: '#fff', weight: 1.5, fillColor: t.farbe, fillOpacity: 0.95, bubblingMouseEvents: false }); m.bindTooltip(() => { const e = document.createElement('span'); e.textContent = t.name; return e; }); m.bindPopup(t.inhalt); punkte.addLayer(m); }
+  const neu = T.map((t) => t.id).sort().join(); if (neu === auswahl) return; auswahl = neu; if (T.length) karte.fitBounds(L.latLngBounds(T.map((t) => [t.lat, t.lng])), { animate: false, padding: [28, 28], maxZoom: 13 });
+}

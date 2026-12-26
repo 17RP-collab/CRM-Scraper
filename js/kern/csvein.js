@@ -1,5 +1,5 @@
 /* Eigene Listen einlesen: Zeichensatz und Trennzeichen erkennen, Spalten zuordnen, Werte prüfen */
-import { eingabe } from './formular.js';
+import { eingabe, eigene } from './formular.js';
 import { falte } from './text.js';
 import { schluessel } from './treffer.js';
 export const entschluessle = (u8) => { if (u8[0] === 0xff && u8[1] === 0xfe) return new TextDecoder('utf-16le').decode(u8); try { return new TextDecoder('utf-8', { fatal: true }).decode(u8); } catch { return new TextDecoder('windows-1252').decode(u8); } };
@@ -9,11 +9,12 @@ export function zeilen(text, max = 20001) {
   for (let i = 0; i < t.length && L.length < max; i++) { const c = t[i]; if (q) { if (c === '"') { if (t[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; } else if (c === '"' && !f.trim()) { q = true; f = ''; } else if (c === tr) ende(); else if (c === '\n') neu(); else if (c !== '\r') f += c; }
   if (L.length < max && (f || z.length)) neu(); return L;
 }
+export const spalten = () => [...SPALTEN, ...eigene().map((f) => f.k)];
 export const SPALTEN = ['firma', 'branche', 'anrede', 'vor', 'nach', 'rolle', 'tel', 'handy', 'mail', 'web', 'str', 'plz', 'ort', 'facebook', 'instagram', 'linkedin', 'leistung', 'wert', 'hinter'];
 const WORT = { firma: ['firma', 'unternehmen', 'firmenname', 'company', 'name', 'betrieb', 'organisation', 'title'], branche: ['branche', 'kategorie', 'category', 'gewerbe', 'industry'], anrede: ['anrede', 'salutation'], vor: ['vorname', 'first name', 'firstname'], nach: ['nachname', 'last name', 'lastname', 'familienname', 'ansprechpartner'], rolle: ['position', 'rolle', 'funktion', 'job title'], tel: ['telefon', 'tel', 'telefonnummer', 'festnetz', 'phone', 'rufnummer', 'nummer'], handy: ['handy', 'mobil', 'mobile', 'mobiltelefon', 'mobilnummer'], mail: ['e mail', 'email', 'mail', 'e mail adresse', 'mailadresse'], web: ['website', 'webseite', 'web', 'homepage', 'url', 'internet'], str: ['strasse', 'strasse und hausnummer', 'adresse', 'anschrift', 'street', 'address'], plz: ['plz', 'postleitzahl', 'zip', 'postal code'], ort: ['ort', 'stadt', 'city'], facebook: ['facebook'], instagram: ['instagram'], linkedin: ['linkedin'], leistung: ['leistung', 'produkt', 'produkt oder leistung', 'service', 'product or service'], wert: ['wert', 'deal wert', 'deal wert €', 'umsatz', 'deal value'], hinter: ['notiz', 'notizen', 'bemerkung', 'kommentar', 'hintergrund', 'info', 'note', 'notes'] };
 const rein = (s) => falte(s).replace(/[^a-z0-9€]+/g, ' ').trim();
 /* Welche Spalte ist was? Erst genau, dann als Wortanfang. Jedes Feld nur einmal. */
-export function zuordnen(kopf) { const r = kopf.map(() => ''), da = new Set(), K = kopf.map(rein); for (const genau of [true, false]) for (const f of SPALTEN) { if (da.has(f)) continue; const i = K.findIndex((k, n) => k && !r[n] && WORT[f].some((w) => (genau ? k === w : w.length > 3 && k.startsWith(w)))); if (i >= 0) { r[i] = f; da.add(f); } } return r; }
+export function zuordnen(kopf) { const r = kopf.map(() => ''), da = new Set(), K = kopf.map(rein); /* Eigene Felder zuerst und nur bei gleichem Namen */ for (const f of eigene()) { const w = [rein(f.name), rein(f.lang)], i = K.findIndex((k, n) => k && !r[n] && w.includes(k)); if (i >= 0) r[i] = f.k; } for (const genau of [true, false]) for (const f of SPALTEN) { if (da.has(f)) continue; const i = K.findIndex((k, n) => k && !r[n] && WORT[f].some((w) => (genau ? k === w : w.length > 3 && k.startsWith(w)))); if (i >= 0) { r[i] = f; da.add(f); } } return r; }
 export const hatKopf = (z) => !!z && zuordnen(z).filter(Boolean).length >= 2 && !z.some((x) => /@|\d{5}/.test(x));
 /* Ungültige Werte fallen weg, die Zeile bleibt */
 export function lies(Z, karte) {

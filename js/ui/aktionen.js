@@ -2,26 +2,30 @@
 import * as M from '../kern/modell.js';
 import * as T from '../kern/texte.js';
 import { TAG, tagStart, plusTage, tagDiff, abWerktag, fmt, wann, lokalIso, ruhezeit, rueckrufZeiten, freieZeiten, gleicherTag, terminText, ohneAm, istFrei } from '../kern/zeit.js';
+import { anrufModell, zeitFuer, naechster } from '../kern/anrufzeit.js';
 import { telSchoen, e164 } from '../kern/kontakt.js';
 import { gesendetHeute } from '../kern/statistik.js';
 import { ideen } from '../kern/ugc.js';
 import { pdf, dateiname } from '../kern/beleg.js';
-import { ics } from '../kern/datei.js';
 import * as G from '../google.js';
 import { lokal } from '../speicher.js';
 import { ue } from '../sprache.js';
 import { geraet } from '../abgleich.js';
 import { vorLoeschen } from './s-team.js';
 import { mitUnterschrift } from '../kern/signatur.js';
-import { bildZeile, mitBild, sigBlock } from './s-signatur.js';
-import { A, $, esc, knopf, chip, feld, wahl, euro, ger, an, setze, setzeMeta, tu, weg, zeichne, geh, akt, wechsel, tippen, dialog, schliessen, frage, toast, kopieren, laden, oeffnen, handy, neu } from './app.js';
+import { bildZeile, mitBild, sigBlock, sigS, sigWahl } from './s-signatur.js';
+import { brancheVon } from '../kern/bibliothek.js';
+import { vergleichFuerMail } from './s-vergleich.js';
+import { A, $, esc, knopf, chip, feld, wahl, euro, ger, an, setze, setzeMeta, tu, weg, ablegen, zeichne, geh, akt, wechsel, tippen, dialog, schliessen, frage, toast, kopieren, laden, oeffnen, handy, neu } from './app.js';
 
 /* Passt der Eintrag zum fälligen Schritt einer Sequenz, rückt sie weiter */
 export const neuerEintrag = (k, x) => { const l = A.je[k], q = l && l.seq; if (q && q.dran && x.typ === q.art) setzeMeta(k, 'seq', { ...l.m.seq, n: q.schritt }); return setze('eintraege', { id: M.neueId(), k, ts: Date.now(), ger: geraet().art, ...x }); };
-/* Kunden mit allem, was dazugehört, löschen. Läuft in tu(), damit Rückgängig geht. */
-export function kundenLoeschen(ids) { const S = new Set(ids); vorLoeschen(ids); for (const s of ['eintraege', 'aufgaben', 'meta']) for (const r of Object.values(A.S[s])) if (!r.x && S.has(r.k)) weg(s, r.id); ids.forEach((i) => weg('kunden', i)); }
+/* Kunden mit allem, was dazugehört, in den Papierkorb. Läuft in tu(), damit Rückgängig geht. */
+export function kundenLoeschen(ids) { const S = new Set(ids); vorLoeschen(ids); for (const s of ['eintraege', 'aufgaben', 'meta']) for (const r of Object.values(A.S[s])) if (!r.x && S.has(r.k)) (s === 'meta' && (r.v == null || r.v === false) ? weg : ablegen)(s, r.id, r.k); ids.forEach((i) => ablegen('kunden', i)); }
 /* Mitgelieferte Vorlagen, geändert oder gelöscht (weg), und eigene */
 export const vorlagen = () => { const eigen = Object.fromEntries(Object.values(A.S.vorlagen).filter((v) => !v.x).map((v) => [v.id, v])); return [...T.VORLAGEN.filter((v) => !(eigen[v.id] && eigen[v.id].weg)).map((v) => (eigen[v.id] ? { ...v, ...eigen[v.id], geaendert: true } : v)), ...Object.values(eigen).filter((v) => v.eigen && !v.weg)]; };
+/* Eigene Texte aus Sequenzen gehören nur zu ihrem Schritt und stehen in keiner Auswahl */
+export const freieVorlagen = () => vorlagen().filter((v) => !v.id.startsWith('sq_'));
 export const skripte = () => T.SKRIPTE.map((s) => ({ ...s, ...(A.S.skripte[s.id] && !A.S.skripte[s.id].x ? { text: A.S.skripte[s.id].text, geaendert: true } : {}) }));
 export const einwaende = () => { const e = A.S.einwaende; return [...T.EINWAENDE.filter((x) => !(e[x.id] && e[x.id].weg)).map((x) => (e[x.id] && !e[x.id].x ? { ...x, ...e[x.id] } : x)), ...Object.values(e).filter((x) => !x.x && !x.weg && !T.EINWAENDE.some((y) => y.id === x.id))]; };
 
@@ -46,19 +50,26 @@ export const laufWeiter = () => { const L = A.lauf; if (!L) return; let i = L.i 
 akt.laufWeiter = laufWeiter;
 export const dauerText = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
+/* Nach einem Rückruf: als Datei für den eigenen Kalender, damit das Handy erinnert */
+const inKal = (id) => (A.s.kalRueckruf && G.an('kal') ? null : ['In den Kalender', () => akt.kalDatei({ art: 'rueckruf', id })]);
 export function ergebnis(l, r, x = {}) {
   const lauf = A.lauf && A.seite === 'anrufen' && A.lauf.ids[A.lauf.i] === l.id, vorher = lauf ? { ...A.lauf, erg: { ...A.lauf.erg } } : null, notiz = (x.t ?? A.entwurf[l.id] ?? '').trim();
   const dauer = lauf && A.lauf.start && A.lauf.fuer === l.id && an('timer') ? Math.round((Date.now() - A.lauf.start) / 1000) : 0;
   delete A.entwurf[l.id]; schliessen(); if (lauf) A.lauf.erg[l.id] = r;
   tu(() => { neuerEintrag(l.id, { typ: 'anruf', r, t: notiz, ...(x.am ? { am: x.am } : {}), ...(x.grund ? { grund: x.grund } : {}), ...(dauer ? { dauer } : {}) }); if (r === 'fn') setzeMeta(l.id, 'falsch', 1); if (M.meta(A.S, l.id, 'prio')) setzeMeta(l.id, 'prio', null); },
-    `${l.name}: ${T.ergName(r)}`, { knopf: r === 'ne' && l.wa && l.fehl + 1 >= A.s.waAb && an('nachfassen') ? ['WhatsApp schicken', () => nachricht(A.je[l.id], 'wa', 'wa_link')] : r === 'fn' && l.mail ? ['Mail schreiben', () => nachricht(A.je[l.id], 'mail', 'falsch')] : null, zurueck: () => { if (vorher) { A.lauf = vorher; A.entwurf[l.id] = notiz; geh('anrufen'); zeichne(); } } });
+    `${l.name}: ${T.ergName(r)}`, { knopf: r === 'ne' && l.wa && l.fehl + 1 >= A.s.waAb && an('nachfassen') ? ['WhatsApp schicken', () => nachricht(A.je[l.id], 'wa', 'wa_link')] : r === 'fn' && l.mail ? ['Mail schreiben', () => nachricht(A.je[l.id], 'mail', 'falsch')] : r === 'rr' ? inKal(l.id) : null, zurueck: () => { if (vorher) { A.lauf = vorher; A.entwurf[l.id] = notiz; geh('anrufen'); zeichne(); } } });
   if (lauf) laufWeiter(); if (r === 'te') nachTermin(A.je[l.id], x.am);
 }
 akt.erg = (d) => { const l = A.je[d.id]; if (d.r === 'te') return terminDialog(l, { alsErgebnis: true }); if (d.r === 'rr') return rueckrufDialog(l); if (d.r === 'ki') return absageDialog(l); ergebnis(l, d.r); };
+/* Vorschläge für den Rückruf, die beste Zeit aus den eigenen Anrufen steht vorn */
+export const guteZeit = (l) => (an('anrufzeit') ? zeitFuer(l, anrufModell(A.L)) : null);
+export function zeitenFuer(l) { const R = rueckrufZeiten(A.s), g = guteZeit(l), b = g && naechster(g.h, A.s); return b ? [b, ...R.filter((x) => x[1] !== b[1])] : R; }
+const WOHER = { kunde: 'da hast du schon einmal jemanden erreicht', notiz: 'aus deiner Notiz', branche: 'so erreichst du diese Branche am besten', alle: 'da erreichst du am meisten Kunden' };
+export const guteZeitText = (l) => { const g = guteZeit(l); return g ? `gegen ${g.h} Uhr, ${WOHER[g.basis]}` : ''; };
 akt.rrSchnell = (d) => ergebnis(A.je[d.id], 'rr', { am: +d.am });
 const notizFeld = (l) => feld('d-t', 'Notiz', A.entwurf[l.id] || '', { zeilen: 2, d: { i: 'entwurf', id: l.id } });
 function rueckrufDialog(l) {
-  dialog({ titel: `Rückruf für ${l.name}`, html: `<div class="chips">${rueckrufZeiten(A.s).map(([t, am]) => knopf(t, 'rrSchnell', { d: { id: l.id, am } })).join('')}</div>${feld('d-am', 'Oder genauer Zeitpunkt', lokalIso(+abWerktag(plusTage(tagStart(), 1)) + 36e5 * 10), { typ: 'datetime-local' })}${notizFeld(l)}`, fuss: knopf('Rückruf speichern', 'rrSpeichern', { art: 'f', d: { id: l.id } }) });
+  dialog({ titel: `Rückruf für ${l.name}`, html: `<div class="chips">${zeitenFuer(l).map(([t, am]) => knopf(t, 'rrSchnell', { d: { id: l.id, am } })).join('')}</div>${feld('d-am', 'Oder genauer Zeitpunkt', lokalIso(+abWerktag(plusTage(tagStart(), 1)) + 36e5 * 10), { typ: 'datetime-local' })}${notizFeld(l)}`, fuss: knopf('Rückruf speichern', 'rrSpeichern', { art: 'f', d: { id: l.id } }) });
 }
 const zeitAus = (id) => { const v = +new Date($(id).value); if (!v) throw new Error('Bitte Datum und Uhrzeit angeben.'); if (v < Date.now()) throw new Error('Dieser Zeitpunkt ist schon vorbei.'); return v; };
 akt.rrSpeichern = (d) => ergebnis(A.je[d.id], 'rr', { am: zeitAus('#d-am') });
@@ -87,7 +98,6 @@ function nachTermin(l, am) {
   dialog({ titel: 'Termin steht', html: `<p><b>${esc(l.name)}</b>, ${esc(fmt.w(am))}, ${fmt.dj(am)} um ${fmt.t(am)} Uhr</p><div class="col g8">${l.wa ? knopf('Bestätigung per WhatsApp', 'nachrichtMit', { icon: 'message-circle', art: 'f', d: { id: l.id, art: 'wa', v: 'wa_bestaetigung' } }) : ''}${l.mail ? knopf('Bestätigung als Mail-Entwurf', 'nachrichtMit', { icon: 'mail', d: { id: l.id, art: 'mail', v: 'bestaetigung' } }) : ''}${G.an('kal') ? knopf('In Google Kalender eintragen', 'inKalender', { icon: 'calendar-plus', d: { id: l.id } }) : ''}${knopf('Kalender-Datei laden', 'icsDatei', { icon: 'download', d: { id: l.id } })}</div>`, fuss: knopf('Fertig', 'zu') });
 }
 const kalText = (l) => ue([l.tel && `Telefon: ${telSchoen(l.tel)}`, geldText(l)].filter(Boolean).join('\n')), geldText = (l) => [l.person, l.leistung, l.wert && euro(l.wert)].filter(Boolean).join(', ');
-akt.icsDatei = (d) => { const l = A.je[d.id], e = terminEintrag(l); laden('Termin.ics', ics({ id: e ? e.id : l.id + l.termin, von: l.termin, bis: l.termin + (+A.s.terminDauer || 30) * 6e4, titel: ue(`Termin ${l.name}`), text: kalText(l) }), 'text/calendar'); };
 akt.inKalender = async (d, el) => {
   if (A.uebung) return toast('Im Übungsmodus wird nichts an Google geschickt.'); if (!G.bereit('kal')) return toast('Google ist nicht verbunden.', [['Verbinden', () => G.anmelden()]], 8000);
   const l = A.je[d.id], e = terminEintrag(l); if (el) el.disabled = true;
@@ -117,40 +127,44 @@ export function vorschlag(l, art) {
 export function nachricht(l, art, vid, o = {}) {
   if (l.sperre) return toast(`${l.name} steht auf der Sperrliste.`);
   if (art === 'wa' && !l.wa) return toast('Diese Nummer hat kein WhatsApp.'); if (art === 'mail' && !l.mail) return toast('Dieser Kunde hat keine E-Mail-Adresse.');
-  const V = vorlagen().filter((v) => v.art === art); if (!V.length) return toast('Es gibt keine Vorlage dafür. Leg unter Vorlagen eine an.'); A.nd = { id: l.id, art, ...o };
-  const v = V.find((x) => x.id === vid) || V.find((x) => x.id === vorschlag(l, art)) || V[0], fav = V.filter((x) => x.fav);
-  dialog({ titel: `${art === 'wa' ? 'WhatsApp' : 'Mail-Entwurf'} an ${l.name}`, breit: art === 'mail', html: `${wahl('n-v', 'Vorlage', [...(fav.length ? [['Favoriten', fav.map((x) => [x.id, x.name])]] : []), ...T.ANLAESSE.map((a) => [a, V.filter((x) => x.anlass === a && !x.fav).map((x) => [x.id, x.name])]).filter((x) => x[1].length)], v.id, { d: { c: 'nVorlage' } })}<div id="nd"></div>`,
+  const vs = vid || vorschlag(l, art), V = vorlagen().filter((v) => v.art === art && (v.id === vs || !v.id.startsWith('sq_'))); if (!V.length) return toast('Es gibt keine Vorlage dafür. Leg unter Vorlagen eine an.'); A.nd = { id: l.id, art, ...o };
+  const v = V.find((x) => x.id === vs) || V.find((x) => x.id === vorschlag(l, art)) || V[0], fav = V.filter((x) => x.fav), br = brancheVon(l.branche), pb = br ? V.filter((x) => !x.fav && x.id.startsWith(`b_${br}_`)) : [];
+  dialog({ titel: `${art === 'wa' ? 'WhatsApp' : 'Mail-Entwurf'} an ${l.name}`, breit: art === 'mail', html: `${wahl('n-v', 'Vorlage', [...(pb.length ? [['Passend zur Branche', pb.map((x) => [x.id, x.name])]] : []), ...(fav.length ? [['Favoriten', fav.map((x) => [x.id, x.name])]] : []), ...T.ANLAESSE.map((a) => [a, V.filter((x) => x.anlass === a && !x.fav && !pb.includes(x)).map((x) => [x.id, x.name])]).filter((x) => x[1].length)], v.id, { d: { c: 'nVorlage' } })}<div id="nd"></div>`,
     fuss: `${knopf('Kopieren', 'nKopieren', { icon: 'copy' })}${knopf(art === 'wa' ? 'In WhatsApp öffnen' : 'Entwurf öffnen', 'nOeffnen', { icon: art === 'wa' ? 'message-circle' : 'mail', art: gmail(art) ? '' : 'f' })}${gmail(art) ? knopf('Jetzt senden', 'nSenden', { icon: 'send', art: 'f' }) : ''}` }); nFuelle(v.id);
 }
 const beleg = () => (A.nd && A.nd.beleg && A.S.belege[A.nd.beleg]) || null, belegRaus = (id) => { const b = id && A.S.belege[id]; if (b && !b.x) setze('belege', { ...b, gesendet: Date.now() }); };
+/* Was an der Mail hängt: die Rechnung, dazu die Mahnung oder die E-Rechnung */
+const dateien = () => { const b = beleg(); return b ? [{ name: dateiname(b), typ: 'application/pdf', bytes: pdf(b) }, ...((A.nd.dazu && A.nd.dazu(b)) || [])] : []; };
 const gmail = (art) => art === 'mail' && G.an('mail');
 wechsel.nVorlage = (v) => nFuelle(v);
+/* Andere Unterschrift: nur sie wird getauscht, was du schon geschrieben hast, bleibt */
+wechsel.nSig = (id) => { const e = $('#n-t'), alt = sigBlock(A.nd.sig), neuS = sigBlock(id), i = alt ? e.value.lastIndexOf(alt) : -1; A.nd.sig = id; e.value = i >= 0 ? e.value.slice(0, i) + neuS + e.value.slice(i + alt.length) : `${e.value.trimEnd()}\n\n${neuS}`; const z = $('#n-bz'); if (z) z.innerHTML = bildZeile(gmail('mail'), id); };
 function nFuelle(vid) {
-  const l = A.je[A.nd.id], v = vorlagen().find((x) => x.id === vid); A.nd.v = v; const l2 = { ...l, idee: A.nd.idee, beleg: beleg() }, text = A.nd.art === 'mail' ? mitUnterschrift(T.fuellen(v.text, l2, A.s), v.text, sigBlock(), A.s.name) : T.fuellen(v.text, l2, A.s), betreff = T.fuellen(v.betreff, l2, A.s), W = [];
+  const l = A.je[A.nd.id], v = vorlagen().find((x) => x.id === vid); A.nd.v = v; const l2 = { ...l, idee: A.nd.idee, beleg: beleg() }, s = A.nd.art === 'mail' ? sigS(A.nd.sig) : A.s, text = A.nd.art === 'mail' ? mitUnterschrift(T.fuellen(v.text, l2, s), v.text, sigBlock(A.nd.sig), s.name) : T.fuellen(v.text, l2, s), betreff = T.fuellen(v.betreff, l2, A.s), W = [];
   const lu = T.luecken(`${v.betreff}\n${v.text}`, l2, A.s); if (lu.length) W.push(`Hier fehlt etwas, der Text hat dort eine Lücke: ${lu.join(', ')}.`);
   const letzte = l.nachrichten.find((e) => e.ts > Date.now() - 14 * TAG); if (letzte && an('doppelt')) W.push(`Du hast ${gleicherTag(letzte.ts, Date.now()) ? 'heute' : `am ${fmt.d(letzte.ts)}`} schon ${letzte.typ === 'wa' ? 'eine WhatsApp' : 'eine Mail'} geschickt.`);
   const n = gesendetHeute(A.S); if (n >= A.s.nachrichtenLimit) W.push(`Heute sind schon ${n} Nachrichten raus. Dein Limit ist ${A.s.nachrichtenLimit}.`);
   if (gmail(A.nd.art) && !A.uebung && !G.bereit('mail')) W.push('Gmail ist gerade nicht verbunden. Verbinde es in den Einstellungen unter „Mails verschicken“ oder nimm den Entwurf.');
   if (M.fern(l)) W.push(l.team.dran === 'du' ? `${l.team.name} arbeitet gerade mit diesem Lead.` : `${l.team.name} hat diesen Lead zurückgeholt.`);
   if (l.stufe === 'kein' && l.eintraege.some((e) => /keine anrufe|nicht mehr|kein kontakt/i.test(e.t || ''))) W.push('Dieser Kunde wollte keinen Kontakt mehr.');
-  $('#nd').innerHTML = `<div class="col g14">${W.map((w) => `<div class="banner"><span>${esc(w)}</span></div>`).join('')}${A.nd.art === 'mail' ? feld('n-b', 'Betreff', betreff) : ''}${l2.beleg ? `<div class="banner i"><span>Anhang: ${esc(dateiname(l2.beleg))}</span>${knopf('Ansehen', 'belegPdf', { icon: 'download', art: 'k', d: { id: l2.beleg.id } })}</div>` : ''}${feld('n-t', 'Text', text, { zeilen: A.nd.art === 'mail' ? 13 : 7 })}${A.nd.art === 'mail' ? bildZeile(gmail('mail')) : ''}${A.nd.art === 'mail' ? `<div class="chips">${A.s.pakete.length ? knopf('Pakete einfügen', 'nEin', { icon: 'plus', art: 'k', d: { w: 'pakete' } }) : ''}${an('ugc') ? knopf('Video-Idee einfügen', 'nEin', { icon: 'lightbulb', art: 'k', d: { w: 'idee' } }) : ''}</div>` : ''}${an('rechtshinweis') && ['Erstkontakt', 'Nachfassen', 'Rückhol'].includes(v.anlass) && !l.geantwortet ? '<p class="mu sm">Werbung per E-Mail oder WhatsApp braucht in Deutschland vorher eine Einwilligung (§ 7 UWG), auch bei Firmen. Ein Anruf ist erlaubt, wenn du ein mutmaßliches Interesse begründen kannst.</p>' : ''}</div>`;
+  $('#nd').innerHTML = `<div class="col g14">${W.map((w) => `<div class="banner"><span>${esc(w)}</span></div>`).join('')}${A.nd.art === 'mail' ? feld('n-b', 'Betreff', betreff) : ''}${l2.beleg ? `<div class="banner i"><span>Anhang: ${esc(dateien().map((x) => x.name).join(', '))}</span>${knopf('Ansehen', 'belegPdf', { icon: 'download', art: 'k', d: { id: l2.beleg.id } })}</div>` : ''}${feld('n-t', 'Text', text, { zeilen: A.nd.art === 'mail' ? 13 : 7 })}${A.nd.art === 'mail' ? sigWahl(A.nd.sig) + bildZeile(gmail('mail'), A.nd.sig) : ''}${A.nd.art === 'mail' ? `<div class="chips">${A.s.pakete.length ? knopf('Pakete einfügen', 'nEin', { icon: 'plus', art: 'k', d: { w: 'pakete' } }) : ''}${an('vergleich') && vergleichFuerMail(l) ? knopf('Vergleich einfügen', 'nEin', { icon: 'chart-no-axes-column', art: 'k', d: { w: 'vergleich' } }) : ''}${an('ugc') ? knopf('Video-Idee einfügen', 'nEin', { icon: 'lightbulb', art: 'k', d: { w: 'idee' } }) : ''}</div>` : ''}${an('rechtshinweis') && (['Erstkontakt', 'Nachfassen', 'Rückhol'].includes(v.anlass) || /(bewertung|empfehlung)$/.test(v.id)) && !l.geantwortet ? '<p class="mu sm">Werbung per E-Mail oder WhatsApp braucht in Deutschland vorher eine Einwilligung (§ 7 UWG), auch bei Firmen. Ein Anruf ist erlaubt, wenn du ein mutmaßliches Interesse begründen kannst.</p>' : ''}</div>`;
 }
 /* Bausteine kommen vor den Gruß, sonst ans Ende */
 export function vorGruss(t, neu) { const i = t.search(/\n\s*\n(?=(Viele|Beste|Herzliche|Liebe|Mit freundlichen|Kind|Best|Many)\b[^\n]*\n)/); return i < 0 ? `${t.trimEnd()}\n\n${neu}` : `${t.slice(0, i)}\n\n${neu}${t.slice(i)}`; }
-akt.nEin = (d) => { const e = $('#n-t'), l = A.je[A.nd.id], neuT = d.w === 'pakete' ? T.paketText(A.s) : (() => { A.nd.ir = (A.nd.ir ?? -1) + 1; const L = ideen(l, Math.floor(A.nd.ir / 3), A.s.sprache === 'en'), x = L[A.nd.ir % L.length]; return `${x.titel}: ${x.text}`; })(); if (e.value.includes(neuT)) return toast('Das steht schon in der Mail.'); e.value = vorGruss(e.value, neuT); e.focus(); };
+akt.nEin = (d) => { const e = $('#n-t'), l = A.je[A.nd.id], neuT = d.w === 'pakete' ? T.paketText(A.s) : d.w === 'vergleich' ? vergleichFuerMail(l) : (() => { A.nd.ir = (A.nd.ir ?? -1) + 1; const L = ideen(l, Math.floor(A.nd.ir / 3), A.s.sprache === 'en'), x = L[A.nd.ir % L.length]; return `${x.titel}: ${x.text}`; })(); if (e.value.includes(neuT)) return toast('Das steht schon in der Mail.'); e.value = vorGruss(e.value, neuT); e.focus(); };
 const nText = () => ({ b: $('#n-b') ? $('#n-b').value : '', t: $('#n-t').value });
 akt.nKopieren = async () => { const { b, t } = nText(); if (await kopieren(b ? `${b}\n\n${t}` : t, '')) nGesendet('Text kopiert.'); };
 akt.nOeffnen = () => {
   const l = A.je[A.nd.id], { b, t } = nText(); if (/\{\{?\s*[a-z_]+\s*\}?\}/.test(b + t)) return toast('Im Text ist noch ein Platzhalter offen.');
   if (A.uebung) return nGesendet('Übungsmodus: Es wurde nichts geöffnet.');
   const url = A.nd.art === 'wa' ? waLink(l.wa, t) : `mailto:${encodeURIComponent(l.mail).replace(/%40/g, '@')}?subject=${encodeURIComponent(b)}&body=${encodeURIComponent(t.replace(/\n/g, '\r\n'))}`;
-  const bl = beleg(); if (bl) laden(dateiname(bl), pdf(bl), 'application/pdf'); oeffnen(url, A.nd.art === 'wa' && !url.startsWith('intent')); nGesendet(A.nd.art === 'wa' ? 'WhatsApp ist offen, dort auf Senden tippen.' : bl ? `Der Entwurf ist offen. Zieh die Datei „${dateiname(bl)}“ aus deinen Downloads in die Mail und klick dort auf Senden.` : 'Der Entwurf ist offen, dort auf Senden klicken.');
+  const D = dateien(); D.forEach((x, i) => (i ? setTimeout(() => laden(x.name, x.bytes, x.typ), i * 400) : laden(x.name, x.bytes, x.typ))); oeffnen(url, A.nd.art === 'wa' && !url.startsWith('intent')); nGesendet(A.nd.art === 'wa' ? 'WhatsApp ist offen, dort auf Senden tippen.' : D.length > 1 ? `Der Entwurf ist offen. Zieh diese Dateien aus deinen Downloads in die Mail und klick dort auf Senden: ${D.map((x) => x.name).join(', ')}` : D.length ? `Der Entwurf ist offen. Zieh die Datei „${D[0].name}“ aus deinen Downloads in die Mail und klick dort auf Senden.` : 'Der Entwurf ist offen, dort auf Senden klicken.');
 };
 /* Direkt über Gmail: ein Klick, eine Mail. Danach steht sie von selbst im Verlauf. */
 akt.nSenden = async (d, el) => {
   const nd = A.nd, l = A.je[nd.id], { b, t } = nText(), lim = +A.s.nachrichtenLimit || 50; if (!b.trim()) throw new Error('Der Betreff fehlt.'); if (!t.trim()) throw new Error('Der Text ist leer.'); if (/\{\{?\s*[a-z_]+\s*\}?\}/.test(b + t)) return toast('Im Text ist noch ein Platzhalter offen.');
   if (gesendetHeute(A.S) >= lim && !nd.trotz) { nd.trotz = true; return toast(`Dein Tageslimit von ${lim} ist erreicht. Klick noch einmal, wenn du trotzdem senden willst.`, [], 6000); }
-  if (!A.uebung) { if (!G.bereit('mail')) return toast('Gmail ist nicht verbunden.', [['Verbinden', () => G.anmelden()]], 8000); el.disabled = true; try { const bl = beleg(); await G.mailSenden({ an: l.mail, betreff: b, text: t, ...mitBild(t), ...(bl ? { anhang: { name: dateiname(bl), typ: 'application/pdf', bytes: pdf(bl) } } : {}) }); } catch (x) { el.disabled = false; throw x; } }
+  if (!A.uebung) { if (!G.bereit('mail')) return toast('Gmail ist nicht verbunden.', [['Verbinden', () => G.anmelden()]], 8000); el.disabled = true; try { const D = dateien(); await G.mailSenden({ an: l.mail, betreff: b, text: t, ...mitBild(t, nd.sig), ...(D.length ? { anhang: D } : {}) }); } catch (x) { el.disabled = false; throw x; } }
   if (A.nd === nd) schliessen(); neuerEintrag(l.id, { typ: 'mail', vorlage: nd.v.id, t: `E-Mail gesendet: ${b.trim()}` }); belegRaus(nd.beleg); neu(); toast(A.uebung ? 'Übungsmodus: Es wurde nichts gesendet.' : `Mail an ${l.name} ist raus`); if (nd.danach) nd.danach(true);
 };
 /* Erst nach der Bestätigung zählt es als gesendet */
@@ -166,16 +180,16 @@ akt.wa = (d) => nachricht(A.je[d.id], 'wa', d.v); akt.mail = (d) => nachricht(A.
 tippen.entwurf = (v, d) => { A.entwurf[d.id] = v; };
 akt.baustein = (d) => { const alt = (A.entwurf[d.id] || '').trim(); A.entwurf[d.id] = alt ? `${alt.replace(/[.!?]?$/, '.')} ${d.t}` : d.t; const e = $(`[data-i=entwurf][data-id="${CSS.escape(d.id)}"]`); if (e) { e.value = A.entwurf[d.id]; if (!handy()) e.focus(); } };
 akt.notiz = async (d) => { const t = (A.entwurf[d.id] || '').trim(); if (!t) return toast('Schreib zuerst eine Notiz.'); delete A.entwurf[d.id]; const e = $(`main [data-i=entwurf][data-id="${CSS.escape(d.id)}"]`); if (e) e.value = ''; tu(() => neuerEintrag(d.id, { typ: 'notiz', t }), 'Notiz gespeichert'); };
-akt.eintragWeg = (d) => tu(() => setze('eintraege', { id: d.id, k: A.S.eintraege[d.id].k, x: 1 }), 'Eintrag gelöscht');
+akt.eintragWeg = (d) => tu(() => ablegen('eintraege', d.id), 'Eintrag gelöscht');
 akt.stern = (d) => { const l = A.je[d.id]; tu(() => setzeMeta(l.id, 'stern', !l.stern), l.stern ? 'Kein Favorit mehr' : 'Als Favorit markiert'); };
 akt.hot = (d) => { const l = A.je[d.id]; tu(() => setzeMeta(l.id, 'hot', !l.hot), l.hot ? 'Nicht mehr heiß' : 'Als heißer Lead markiert'); };
-akt.geantwortet = (d) => { const l = A.je[d.id]; tu(() => { setzeMeta(l.id, 'antwort', Date.now()); neuerEintrag(l.id, { typ: 'antwort', t: 'Hat geantwortet.' }); }, `${l.name} hat geantwortet`); };
+akt.geantwortet = (d) => { const l = A.je[d.id], ts = Date.now(); tu(() => { setzeMeta(l.id, 'antwort', ts); neuerEintrag(l.id, { typ: 'antwort', ts, t: 'Hat geantwortet.' }); }, `${l.name} hat geantwortet`); akt.antwort(d); };
 akt.nummerOk = (d) => tu(() => setzeMeta(d.id, 'falsch', null), 'Nummer gilt wieder');
 akt.pause = (d) => { const l = A.je[d.id]; if (l.pauseBis) return tu(() => setzeMeta(l.id, 'pause', null), 'Pause beendet'); dialog({ titel: `${l.name} pausieren`, html: `<p>Bis dahin taucht der Kunde nicht in „Jetzt anrufen“ auf.</p><div class="chips">${[[7, '1 Woche'], [14, '2 Wochen'], [30, '1 Monat'], [90, '3 Monate']].map(([n, t]) => knopf(t, 'pauseBis', { d: { id: l.id, t: +abWerktag(plusTage(tagStart(), n)) } })).join('')}</div>${feld('d-p', 'Oder bis zu diesem Tag', '', { typ: 'date' })}`, fuss: knopf('Pausieren', 'pauseBis', { art: 'f', d: { id: l.id } }) }); };
 akt.pauseBis = (d) => { const t = +d.t || +new Date($('#d-p').value + 'T00:00'); if (!(t > Date.now())) throw new Error('Wähl einen Tag in der Zukunft.'); schliessen(); tu(() => setzeMeta(d.id, 'pause', t), `Pausiert bis ${fmt.dj(t)}`); };
 akt.status = (d) => statusDialog(A.je[d.id]);
 export function statusDialog(l) {
-  dialog({ titel: `Stufe für ${l.name}`, html: `<div class="chips">${M.STUFEN.map(([k, n]) => chip(n, 'stufeSetzen', l.stufe === k, { id: l.id, s: k })).join('')}</div><p class="mu">Anrufe und Termine setzen die Stufe auch von selbst weiter.</p>` });
+  dialog({ titel: `Stufe für ${l.name}`, html: `<div class="chips">${M.STUFEN.map(([k, n]) => chip(n, 'stufeSetzen', l.stufe === k, { id: l.id, s: k })).join('')}</div><p class="mu">Anrufe und Termine setzen die Stufe auch von selbst weiter.</p>`, fuss: knopf('Pipeline bearbeiten', 'pBearbeiten', { icon: 'pencil' }) });
 }
 export const stufeSetzen = (l, s) => { if (l.stufe === s) return; tu(() => neuerEintrag(l.id, { typ: 'status', stufe: s }), `${l.name}: ${M.stufeName(s)}`); };
 akt.stufeSetzen = (d) => { schliessen(); stufeSetzen(A.je[d.id], d.s); };
@@ -183,8 +197,8 @@ akt.stufeSetzen = (d) => { schliessen(); stufeSetzen(A.je[d.id], d.s); };
 akt.sperre = async (d) => { const l = A.je[d.id]; if (!l.sperre && !(await frage('Nicht mehr kontaktieren?', `${l.name} kommt auf die Sperrliste. Anrufe und Nachrichten sind dann gesperrt, und der Scraper übernimmt die Firma nicht noch einmal.`, 'Sperren'))) return; tu(() => setzeMeta(l.id, 'sperre', l.sperre ? null : Date.now()), l.sperre ? 'Sperre aufgehoben' : 'Steht auf der Sperrliste'); };
 /* Sequenz: mehrere Schritte nacheinander, Abschicken bleibt immer von Hand */
 export function seqDialog(ids) {
-  const X = A.s.sequenzen; if (!X.length) return toast('Es gibt noch keine Sequenz. Leg unter Vorlagen eine an.'); A.sq = ids.filter((i) => A.je[i] && !M.zu(A.je[i])); if (!A.sq.length) return toast('Diese Kunden sind abgeschlossen oder gesperrt.');
-  dialog({ titel: A.sq.length === 1 ? `Sequenz für ${A.je[A.sq[0]].name}` : `Sequenz für ${A.sq.length} Kunden`, html: `<div class="col g8">${X.map((x) => `<button class="vi" style="border:1px solid var(--ln)" data-a="seqStart" data-s="${esc(x.id)}"><span><b>${esc(x.name)}</b><br><span class="mu sm">${esc(x.schritte.map(([t, a]) => `Tag ${t}: ${M.AKTION[a]}`).join(', '))}</span></span></button>`).join('')}</div><p class="mu">Fällige Schritte stehen auf „Heute“ und unter „Anschreiben“. Sobald jemand antwortet, stoppt die Sequenz.</p>` });
+  const X = A.s.sequenzen; if (!X.length) return geh('sequenzen'); A.sq = ids.filter((i) => A.je[i] && !M.zu(A.je[i])); if (!A.sq.length) return toast('Diese Kunden sind abgeschlossen oder gesperrt.');
+  dialog({ titel: A.sq.length === 1 ? `Sequenz für ${A.je[A.sq[0]].name}` : `Sequenz für ${A.sq.length} Kunden`, fuss: knopf('Neue Sequenz', 'sqNeu', { icon: 'plus' }), html: `<div class="col g8">${X.map((x) => `<div class="row g8"><button class="vi f1" style="border:1px solid var(--ln)" data-a="seqStart" data-s="${esc(x.id)}"><span><b translate="no">${esc(x.name)}</b><br><span class="mu sm">${esc(x.schritte.map(([t, a]) => `Tag ${t}: ${M.AKTION[a]}`).join(', '))}</span></span></button>${knopf('', 'sqBearbeiten', { icon: 'pencil', titel: `${x.name} bearbeiten`, d: { s: x.id } })}</div>`).join('')}</div><p class="mu">Fällige Schritte stehen auf „Heute“ und unter „Anschreiben“. Sobald jemand antwortet, stoppt die Sequenz.</p>` });
 }
 akt.seqDialog = (d) => seqDialog([d.id]);
 akt.seqStart = (d) => { const ids = A.sq; schliessen(); tu(() => ids.forEach((i) => setzeMeta(i, 'seq', { id: d.s, ts: Date.now(), n: 0 })), ids.length === 1 ? 'Sequenz läuft' : `Sequenz läuft für ${ids.length} Kunden`); };
@@ -194,18 +208,12 @@ akt.prioSetzen = (d) => { schliessen(); tu(() => setzeMeta(d.id, 'prio', d.p ? {
 
 /* nächster Schritt */
 akt.wvErledigt = (d) => tu(() => setze('eintraege', { ...A.S.eintraege[d.e], fertig: Date.now() }), 'Erledigt');
-akt.wv = (d) => { const l = A.je[d.id]; dialog({ titel: `Nächster Schritt für ${l.name}`, html: `<div class="chips">${rueckrufZeiten(A.s).map(([t, am]) => chip(t, 'wvZeit', false, { am })).join('')}</div>${feld('d-am', 'Zeitpunkt', lokalIso(l.rueckruf > Date.now() ? l.rueckruf : +abWerktag(plusTage(tagStart(), 1)) + 36e6), { typ: 'datetime-local' })}${feld('d-t', 'Was ist zu tun?', '', { ph: 'Zum Beispiel: Angebot nachfragen' })}`, fuss: knopf('Speichern', 'wvSpeichern', { art: 'f', d: { id: l.id } }) }); };
+akt.wv = (d) => { const l = A.je[d.id]; dialog({ titel: `Nächster Schritt für ${l.name}`, html: `<div class="chips">${zeitenFuer(l).map(([t, am]) => chip(t, 'wvZeit', false, { am })).join('')}</div>${feld('d-am', 'Zeitpunkt', lokalIso(l.rueckruf > Date.now() ? l.rueckruf : +abWerktag(plusTage(tagStart(), 1)) + 36e6), { typ: 'datetime-local' })}${feld('d-t', 'Was ist zu tun?', '', { ph: 'Zum Beispiel: Angebot nachfragen' })}`, fuss: knopf('Speichern', 'wvSpeichern', { art: 'f', d: { id: l.id } }) }); };
 akt.wvZeit = (d) => { $('#d-am').value = lokalIso(+d.am); };
-akt.wvSpeichern = (d) => { const am = zeitAus('#d-am'), t = $('#d-t').value.trim(); schliessen(); tu(() => neuerEintrag(d.id, { typ: 'wv', am, t }), `Nächster Schritt: ${wann(am)}`); };
+akt.wvSpeichern = (d) => { const am = zeitAus('#d-am'), t = $('#d-t').value.trim(); schliessen(); tu(() => neuerEintrag(d.id, { typ: 'wv', am, t }), `Nächster Schritt: ${wann(am)}`, { knopf: inKal(d.id) }); };
 akt.termin = (d) => terminDialog(A.je[d.id]);
 akt.terminWar = (d) => { const l = A.je[d.id]; dialog({ titel: `Wie lief der Termin mit ${l.name}?`, html: `<p class="mu">Termin ${esc(wann(l.termin))}</p>${notizFeld(l)}<div class="col g8">${knopf('Hat stattgefunden', 'terminErg', { icon: 'check', art: 'f', d: { id: l.id, r: 'ok' } })}${knopf('Kunde war nicht da', 'terminErg', { icon: 'user-x', d: { id: l.id, r: 'weg' } })}${knopf('Neuer Termin', 'termin', { icon: 'calendar', d: { id: l.id } })}</div>` }); };
 akt.terminErg = (d) => { const l = A.je[d.id], e = terminEintrag(l), t = (A.entwurf[l.id] || '').trim(); delete A.entwurf[l.id]; schliessen(); tu(() => { if (e) setze('eintraege', { ...e, fertig: Date.now() }); neuerEintrag(l.id, { typ: 'notiz', t: `${d.r === 'ok' ? 'Termin hat stattgefunden.' : 'Termin verpasst, Kunde war nicht da.'}${t ? ' ' + t : ''}` }); }, d.r === 'ok' ? 'Termin abgehakt' : 'Als verpasst gemerkt'); if (d.r === 'weg' && (l.wa || l.mail)) nachricht(A.je[l.id], l.wa ? 'wa' : 'mail', l.wa ? 'wa_verpasst' : 'verpasst'); };
-/* Aufgaben */
-akt.aufgabe = (d) => dialog({ titel: d.id ? `Aufgabe für ${A.je[d.id].name}` : 'Neue Aufgabe', html: feld('a-t', 'Aufgabe', '') + feld('a-am', 'Bis wann (freiwillig)', '', { typ: 'date' }), fuss: knopf('Speichern', 'aufgabeSpeichern', { art: 'f', d: { id: d.id || '' } }) });
-akt.aufgabeSpeichern = (d) => { const t = $('#a-t').value.trim(), am = $('#a-am').value ? +new Date($('#a-am').value + 'T09:00') : 0; if (!t) throw new Error('Schreib auf, was zu tun ist.'); schliessen(); tu(() => setze('aufgaben', { id: M.neueId(), k: d.id || '', t, am, ts: Date.now() }), 'Aufgabe gespeichert'); };
-wechsel.aufgabeFertig = (v, d) => tu(() => setze('aufgaben', { ...A.S.aufgaben[d.id], fertig: v ? Date.now() : 0 }), v ? 'Aufgabe erledigt' : 'Aufgabe wieder offen');
-export const aufgabenZeile = (a, name) => `<label class="row" style="padding:10px 18px;border-top:1px solid var(--ln)"><input type="checkbox" data-c="aufgabeFertig" data-id="${esc(a.id)}"${a.fertig ? ' checked' : ''}><span class="f1"><b>${esc(a.t)}</b>${name && A.je[a.k] ? `<br><span class="mu sm">${esc(A.je[a.k].name)}</span>` : ''}</span>${a.am ? `<span class="sm ${tagDiff(a.am) < 0 ? 'warn' : 'mu'}">${tagDiff(a.am) === 0 ? 'heute' : fmt.d(a.am)}</span>` : ''}</label>`;
-
 /* Texte zum Weitergeben */
 export function uebergabe(l) { return [`Firma: ${l.name}`, l.person && `Ansprechpartner: ${l.person}`, `Stufe: ${l.status}`, l.tel && `Telefon: ${telSchoen(l.tel)}`, l.mail && `E-Mail: ${l.mail}`, l.web && `Website: ${l.web}`, l.leistung && `Leistung: ${l.leistung}`, l.wert && `Deal-Wert: ${euro(l.wert)}`, l.termin && `Termin: ${ohneAm(terminText(l.termin))}`, l.rueckruf && `Rückruf: ${ohneAm(terminText(l.rueckruf))}`, l.entscheider && `Entscheidet mit: ${l.entscheider}`, '', 'Zuletzt:', ...l.eintraege.slice(0, 8).map((e) => `${fmt.d(e.ts)} ${M.eintragText(e)}`)].filter((x) => x !== false && x !== '' && x != null).map(ue).join('\n'); }
 akt.uebergabe = (d) => kopieren(uebergabe(A.je[d.id]), 'Übergabe kopiert');

@@ -1,5 +1,6 @@
 /* Datenmodell: Sammlungen, Zusammenführen, Leads mit Score, Nachfass-Reihe und Triage */
 import { alteAds } from './ads.js';
+import { ANTWORT } from './antwort.js';
 import { TAG, tagStart, plusTage, tagDiff, abWerktag, fmt, wann, vor, gleicherTag, sprache } from './zeit.js';
 import { normTel, telOk, waNr, mailOk, nameOk } from './kontakt.js';
 import { webOk } from './text.js';
@@ -18,12 +19,14 @@ export const STANDARD = {
   anrufVon: '08:00', anrufBis: '20:00', arbeitVon: '09:00', arbeitBis: '18:00', morgenUm: '08:30', kalRueckruf: false, terminDauer: 30, puffer: 0,
   rueckgaengig: 5, waAb: 3, ruheTage: 30, kontaktTage: 7, nachrichtenLimit: 50, blockMin: 25, pauseMin: 5, hinweisUm: '15:00',
   team: [], portfolio: '', pakete: [], sprache: 'de', kontakteTeam: true, beleg: {},
-  dealWert: 0, kosten: {}, bausteine: {}, aus: {}, scrape: null, beruf: '', suchen: [], laeufe: [], tagesliste: 10, antwortTage: 5,
+  dealWert: 0, kosten: {}, bausteine: {}, aus: {}, scrape: null, beruf: '', stufen: null, suchen: [], laeufe: [], tagesliste: 10, antwortTage: 5, zielNachrichten: 10, scoreG: {}, belegVorlagen: [], signaturen: [], sigStd: '', sigName: '', eigeneFelder: [], bewertungslink: '',
   /* Sequenzen: Schritte als [Tag nach dem Start, Art, Vorlage] */
   sequenzen: [{ id: 'standard', name: 'Mail, Erinnerung, Anruf', schritte: [[0, 'mail', 'erst'], [3, 'mail', 'nachfass'], [7, 'anruf', '']] }, { id: 'bewertung', name: 'Bewertungen als Aufhänger', schritte: [[0, 'mail', 'erst_bew'], [3, 'mail', 'nachfass'], [7, 'anruf', ''], [14, 'mail', 'nachfass2']] }],
   reihe: [[1, 'anruf'], [2, 'anruf'], [4, 'wa'], [7, 'anruf'], [14, 'mail']],
 };
-export function einstellungen(S) { const s = structuredClone(STANDARD); for (const r of Object.values(S.einst)) if (!r.x && r.id in s) s[r.id] = r.v; return s; }
+/* Eine Zahl bleibt eine Zahl und eine Liste eine Liste, auch wenn eine fremde Sicherung etwas anderes mitbringt */
+const passt = (st, v) => (typeof st === 'number' ? typeof v !== 'object' && Number.isFinite(+v) : !Array.isArray(st) || Array.isArray(v));
+export function einstellungen(S) { const s = structuredClone(STANDARD); for (const r of Object.values(S.einst)) if (!r.x && Object.hasOwn(STANDARD, r.id) && passt(STANDARD[r.id], r.v)) s[r.id] = r.v; return s; }
 
 /* Neuester Stand gewinnt. Bei gleicher Zeit entscheidet der Inhalt, damit beide Geräte dasselbe Ergebnis haben. */
 const spaeter = (a, b) => (a.u !== b.u ? a.u > b.u : JSON.stringify(a) > JSON.stringify(b));
@@ -49,17 +52,41 @@ export const meta = (S, k, feld) => { const r = S.meta[metaId(k, feld)]; return 
 export const setzeMeta = (S, k, feld, v, now) => setze(S, 'meta', { id: metaId(k, feld), k, f: feld, v }, now);
 
 /* ---------- Stufen ---------- */
-/* Schlüssel, Name, Chance auf den Abschluss */
-export const STUFEN = [['neu', 'Neu', 0.05], ['kontakt', 'Kontakt', 0.1], ['termin', 'Termin', 0.3], ['angebot', 'Angebot', 0.6], ['verhandlung', 'Verhandlung', 0.8], ['fertig', 'Gewonnen', 1], ['kein', 'Kein Interesse', 0]];
-export const stufeName = (k) => (STUFEN.find((s) => s[0] === k) || [])[1] || k;
+/* Schlüssel, Name, Chance auf den Abschluss, nach so vielen Tagen nachfassen (0: nie). Reihenfolge, Namen und eigene Stufen stehen in der Einstellung „stufen“. */
+export const STUFEN0 = [['neu', 'Neu', 0.05, 0], ['kontakt', 'Kontakt', 0.1, 0], ['termin', 'Termin', 0.3, 0], ['angebot', 'Angebot', 0.6, 3], ['verhandlung', 'Verhandlung', 0.8, 5], ['fertig', 'Gewonnen', 1, 0], ['kein', 'Kein Interesse', 0, 0]];
+/* Diese drei braucht die App: Anfang, gewonnen, verloren. Umbenennen und verschieben geht, löschen nicht. */
+export const FEST = ['neu', 'fertig', 'kein'], STUFEN_MAX = 20;
+export let STUFEN = STUFEN0; let FRUEHER = [];
+/* Gespeichert wird { k, n, c, t } je Stufe, gelöschte mit weg: 1, damit der Verlauf ihren Namen noch kennt */
+export function stufenLesen(v) {
+  const gut = new Map(), weg = new Map(), std = Object.fromEntries(STUFEN0.map((x) => [x[0], x])), z = (x, a, b, sonst) => (Number.isFinite(+x) ? Math.max(a, Math.min(b, +x)) : sonst);
+  for (const r of Array.isArray(v) ? v : []) {
+    if (!r || typeof r.k !== 'string' || !/^(?!__)[\w-]{1,40}$/.test(r.k) || gut.has(r.k) || weg.has(r.k)) continue; const n = String(r.n || '').replace(/\s+/g, ' ').trim().slice(0, 30) || (std[r.k] || [])[1] || 'Ohne Namen';
+    if (r.weg && !FEST.includes(r.k)) { if (weg.size < 60) weg.set(r.k, n); } else if (gut.size < STUFEN_MAX || FEST.includes(r.k)) gut.set(r.k, [r.k, n, r.k === 'fertig' ? 1 : r.k === 'kein' ? 0 : z(r.c, 0, 1, 0.1), FEST.includes(r.k) ? 0 : Math.round(z(r.t, 0, 365, 0))]);
+  }
+  if (!gut.size) return { da: STUFEN0, weg: [] }; if (!gut.has('neu')) { const x = [...gut]; gut.clear(); gut.set('neu', std.neu); for (const [k, y] of x) gut.set(k, y); } for (const k of ['fertig', 'kein']) if (!gut.has(k)) gut.set(k, std[k]);
+  return { da: [...gut.values()], weg: [...weg] };
+}
+export function stufenSetzen(v) { const x = stufenLesen(v); STUFEN = x.da; FRUEHER = x.weg; return STUFEN; }
+export const stufeName = (k) => (STUFEN.find((s) => s[0] === k) || FRUEHER.find((s) => s[0] === k) || STUFEN0.find((s) => s[0] === k) || [])[1] || 'Frühere Stufe';
 const rang = (k) => STUFEN.findIndex((s) => s[0] === k);
+/* Hat ein Lead diese Stufe erreicht oder ist er schon weiter? */
+export const mindestens = (stufe, ab) => stufe === 'fertig' || stufe === ab || (stufe !== 'kein' && stufe !== 'neu' && rang(ab) >= 0 && rang(stufe) > rang(ab));
+/* Stufen vom Partner: Er kennt nur die üblichen. Eigene werden zur nächsten üblichen davor, unbekannte zur nächsten, die es hier gibt. */
+export const stufeUeblich = (k) => { if (STUFEN0.some((s) => s[0] === k)) return k; for (let i = rang(k); i >= 0; i--) if (STUFEN0.some((s) => s[0] === STUFEN[i][0]) && !['fertig', 'kein'].includes(STUFEN[i][0])) return STUFEN[i][0] === 'neu' ? 'kontakt' : STUFEN[i][0]; return 'kontakt'; };
+export const stufeHier = (k) => { if (rang(k) >= 0) return k; for (let i = STUFEN0.findIndex((s) => s[0] === k); i >= 0; i--) if (rang(STUFEN0[i][0]) >= 0) return STUFEN0[i][0]; return 'neu'; };
 /* Die Stufe folgt aus den Einträgen, der Reihe nach. Eine von Hand gewählte Stufe gilt ab diesem Zeitpunkt. */
 export function stufeAus(eintr) {
-  let st = 'neu', seit = 0; const hoch = (k, ts) => { if (st !== 'fertig' && (st === 'kein' ? k === 'termin' : rang(k) > rang(st))) { st = k; seit = ts; } };
+  let st = 'neu', seit = 0; const hoch = (k, ts) => { if (rang(k) >= 0 && st !== 'fertig' && (st === 'kein' ? k === 'termin' : st === 'neu' || rang(k) > rang(st))) { st = k; seit = ts; } };
   for (const e of [...eintr].sort((a, b) => a.ts - b.ts)) {
-    if (e.typ === 'status' && rang(e.stufe) >= 0) { st = e.stufe; seit = e.ts; } else if (e.typ === 'termin' || (e.typ === 'anruf' && e.r === 'te')) hoch('termin', e.ts); else if ((e.typ === 'anruf' && ['er', 'rr'].includes(e.r)) || e.typ === 'antwort') hoch('kontakt', e.ts); else if (e.typ === 'anruf' && e.r === 'ki') { st = 'kein'; seit = e.ts; }
+    if (e.typ === 'status' && rang(e.stufe) >= 0) { st = e.stufe; seit = e.seit || e.ts; } else if (e.typ === 'termin' || (e.typ === 'anruf' && e.r === 'te')) hoch('termin', e.ts); else if ((e.typ === 'anruf' && ['er', 'rr'].includes(e.r)) || e.typ === 'antwort') hoch('kontakt', e.ts); else if (e.typ === 'anruf' && e.r === 'ki') { st = 'kein'; seit = e.ts; }
   }
   return { stufe: st, seit };
+}
+/* Pipeline umbauen: Kein Lead darf dadurch von selbst die Stufe wechseln. Wer mit der neuen Reihenfolge woanders landen würde oder in einer gelöschten Stufe steht, bekommt einen Eintrag, der seine Stufe festhält. */
+export function stufenUmstellen(L, neu, ziel = {}) {
+  stufenSetzen(neu); const E = []; for (const l of L) { const alt = l.eigeneStufe || l.stufe, w = Object.hasOwn(ziel, alt) ? ziel[alt] : alt, soll = rang(w) >= 0 ? w : 'neu'; if (stufeAus(l.eintraege).stufe !== soll) E.push({ k: l.id, typ: 'status', stufe: soll, ts: Math.max(l.stufeSeit || 0, ...l.eintraege.map((e) => e.ts)) + 1, seit: l.stufeSeit || 1, auto: 1 }); }
+  return E;
 }
 /* Gerade nicht hier dran: weitergeleitet oder vom Partner zurückgeholt */
 export const fern = (l) => weiter(l) || zurueckgeholt(l);
@@ -104,7 +131,7 @@ function baueLead(k, eintr, aufgaben, m, s, now, ix) {
   const wv = eintr.find((e) => (e.typ === 'wv' || (e.typ === 'anruf' && e.r === 'rr')) && e.am);
   l.rueckruf = wv && !wv.fertig && !l.anrufe.some((c) => c.ts > wv.ts) ? wv.am : 0; l.rueckrufId = l.rueckruf ? wv.id : '';
   /* Beim Partner in Arbeit: seine Stufe zeigen, hier nichts anstoßen */
-  l.team = lage(ix, m); l.eigeneStufe = l.stufe; if (weiter(l) && l.team.stand && l.team.stand.stufe !== 'neu') { l.stufe = l.team.stand.stufe; l.status = stufeName(l.stufe); }
+  l.team = lage(ix, m); l.eigeneStufe = l.stufe; if (weiter(l) && l.team.stand && l.team.stand.stufe !== 'neu') { l.stufe = stufeHier(l.team.stand.stufe); l.status = stufeName(l.stufe); }
   if (fern(l)) { Object.assign(l, { score: 0, reihe: null, seq: null, ampel: ['aus', weiter(l) ? `bei ${l.team.name}` : 'zurückgeholt'], triage: { p: 'pause', a: '', gruende: [weiter(l) ? `An ${l.team.name} weitergeleitet` : `${l.team.name} hat den Lead zurückgeholt`], hand: false } }); return l; }
   l.score = score(l, s, now); l.reihe = reihe(l, s, now); l.seq = sequenz(l, s, now); l.ampel = ampel(l, now); l.triage = triage(l, s, now);
   return l;
@@ -176,7 +203,7 @@ export function triage(l, s, now) {
     if (l.termin < now) r('jetzt', d === 0 ? `Termin war um ${fmt.t(l.termin)}, Ergebnis fehlt` : `Termin vom ${fmt.d(l.termin)} ohne Ergebnis`, 'ergebnis');
     else if (d === 0) r('jetzt', `Termin heute ${fmt.t(l.termin)}`, 'termin');
   }
-  if (l.geantwortet && l.geantwortet > l.letzterAnruf) r('jetzt', 'Hat geantwortet', 'nachfassen');
+  if (l.geantwortet && l.geantwortet > l.letzterAnruf && !(l.rueckruf > now && (l.m.einord || 0) >= l.geantwortet)) r('jetzt', 'Hat geantwortet', 'nachfassen');
   if (l.rueckruf && tagDiff(l.rueckruf, now) <= 0) r('jetzt', tagDiff(l.rueckruf, now) < 0 ? `Rückruf seit ${fmt.d(l.rueckruf)} offen` : `Rückruf heute ${fmt.t(l.rueckruf)} vereinbart`, 'anruf');
   const af = l.aufgaben.find((x) => x.am && tagDiff(x.am, now) <= 0); if (af) r('jetzt', `Aufgabe: ${af.t}`, 'nachfassen');
   if (l.termin && tagDiff(l.termin, now) > 0) r(tagDiff(l.termin, now) <= 7 ? 'woche' : 'spaeter', `Termin ${wann(l.termin, now)}`, 'termin');
@@ -186,8 +213,7 @@ export function triage(l, s, now) {
   if (l.reihe && l.reihe.dran) r('jetzt', `${l.fehl} Mal nicht erreicht, ${l.reihe.art === 'wa' ? 'jetzt WhatsApp' : l.reihe.art === 'mail' ? 'jetzt eine Mail' : 'wieder versuchen'}`, l.reihe.art);
   else if (l.reihe) r(tagDiff(l.reihe.am, now) <= 7 ? 'woche' : 'spaeter', `${l.fehl} Mal nicht erreicht, wieder am ${fmt.d(l.reihe.am)}`, l.reihe.art);
   if (l.hot) r('jetzt', 'Heißer Lead');
-  if (l.stufe === 'angebot') r(stand == null || stand >= 3 ? 'jetzt' : 'woche', stand ? `Angebot seit ${stand} ${stand === 1 ? 'Tag' : 'Tagen'} offen` : 'Angebot nachfassen', 'nachfassen');
-  if (l.stufe === 'verhandlung') r(stand == null || stand >= 5 ? 'jetzt' : 'woche', stand ? `Verhandlung seit ${stand} ${stand === 1 ? 'Tag' : 'Tagen'}` : 'Verhandlung läuft', 'nachfassen');
+  const [, sn, , st] = STUFEN.find((x) => x[0] === l.stufe) || []; if (st) r(stand == null || stand >= st ? 'jetzt' : 'woche', l.stufe === 'verhandlung' && !stand && sn === 'Verhandlung' ? 'Verhandlung läuft' : stand ? `${sn} seit ${stand} ${stand === 1 ? 'Tag' : 'Tagen'}${l.stufe === 'angebot' ? ' offen' : ''}` : `${sn} nachfassen`, 'nachfassen');
   if (!l.versuche && l.stufe === 'neu') r('jetzt', 'Neu, noch kein Anruf', 'anruf');
   if (l.fehl > 0 && !l.reihe && !l.heuteAngerufen) r('spaeter', `${l.fehl} Mal nicht erreicht, Reihe ist durch`, l.mail ? 'mail' : 'anruf');
   if (!p) r(seit == null || seit >= s.kontaktTage ? 'woche' : 'spaeter', seit == null ? 'Noch kein Kontakt' : `Letzter Kontakt ${vor(l.letzterKontakt, now)}`, 'nachfassen');
@@ -216,6 +242,7 @@ export function eintragText(e) {
   }
   if (e.typ === 'termin') return [`Termin: ${wt(e.am)}.`, punkt(t)].filter(Boolean).join(' ');
   if (e.typ === 'wv') return [`Wiedervorlage: ${wt(e.am)}.`, punkt(t)].filter(Boolean).join(' ');
+  if (e.typ === 'antwort' && ANTWORT[e.art]) return [`${ANTWORT[e.art]}.`, e.grund ? `Grund: ${e.grund}.` : '', t].filter(Boolean).join(' ');
   if (e.typ === 'status') return `Stufe: ${stufeName(e.stufe)}`;
   return t;
 }

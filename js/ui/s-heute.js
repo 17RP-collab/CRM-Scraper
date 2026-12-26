@@ -5,11 +5,18 @@ import { TIPPS } from '../kern/texte.js';
 import { TAG, fmt, tagDiff, tagStart, naechsterWerktag, gleicherTag, wann } from '../kern/zeit.js';
 import { A, INNEN, esc, I, knopf, chip, wahl, kopf, balken, leadZeile, leerText, seiten, akt, wechsel, an, handy, dialog, mehrz, zeichne, kundeLink, statusTag, adsTag, geldzeile } from './app.js';
 import { chance } from '../kern/treffer.js';
-import { aufgabenZeile } from './aktionen.js';
+import { aufgabenZeile } from './s-aufgaben.js';
+import { nachHeute } from './s-nach.js';
 import { teamHeute } from './s-team.js';
 import { belegeHeute } from './s-belege.js';
+import { antwortHeute } from './s-antwort.js';
+import { tourHinweis } from './s-tour.js';
 
-export const zieleHtml = () => { const h = St.heute(A.S); return `<div class="ziele">${[['Anrufe', h.anrufe, A.s.zielAnrufe], ['Erreicht', h.erreicht, A.s.zielErreicht], ['Termine', h.termine, A.s.zielTermine]].map(([t, n, z]) => `<div><div class="row sp" style="margin-bottom:6px"><span class="mu sm">${t}</span><b class="num">${n} von ${z}</b></div>${balken(z ? (n / z) * 100 : 0)}</div>`).join('')}</div>`; };
+/* Tagesquote: Ziele mit Fortschritt, wie viel davon geschafft ist, die Woche und die Serie. Ein Ziel mit 0 zählt nicht mit. */
+export function zieleHtml() {
+  const h = St.heute(A.S), q = St.quote(h, A.s), w = St.woche(A.S, A.s), n = St.serie(A.S, +A.s.zielAnrufe || 1), Z = [['Anrufe', h.anrufe, A.s.zielAnrufe], ['Erreicht', h.erreicht, A.s.zielErreicht], ['Nachrichten', h.nachrichten, A.s.zielNachrichten], ['Termine', h.termine, A.s.zielTermine]].filter((x) => +x[2] > 0);
+  return `<div class="row sp wrap" style="margin-bottom:12px"><div class="row g14 wrap"><h2>Tagesquote</h2><b class="num" style="font-size:1.25rem;color:var(--p)">${q} %</b>${q >= 100 ? '<span class="tag g">geschafft</span>' : ''}${n > 1 ? `<span class="tag">${I('flame', 15)}Anrufziel ${n} Tage in Folge</span>` : ''}</div><div class="wquote" role="img" aria-label="Diese Woche: ${w.map((t) => `${fmt.wk(t.d)} ${t.q} %`).join(', ')}">${w.map((t) => `<span title="${fmt.wk(t.d)}: ${t.q} %, ${mehrz(t.anrufe, 'Anruf', 'Anrufe')}"${gleicherTag(t.d, Date.now()) ? ' class="heute"' : ''}><i style="height:${Math.min(100, t.q)}%"></i></span>`).join('')}</div></div><div class="ziele">${Z.map(([t, n, z]) => `<div><div class="row sp" style="margin-bottom:6px"><span class="mu sm">${t}</span><b class="num">${n} von ${z}</b></div>${balken((n / z) * 100)}</div>`).join('') || `<p class="mu">Trag deine Ziele in den Einstellungen unter „Ziele und Zeiten“ ein.</p>`}</div>`;
+}
 const block = (titel, inhalt, rechts = '') => `<section class="card"><div class="kopf row sp"><h2>${titel}</h2>${rechts}</div>${inhalt}</section>`;
 const kurz = (l, t, k = '') => `<div class="row sp" style="padding:11px 18px;border-top:1px solid var(--ln)"><div style="min-width:0">${kundeLink(l)}<div class="mu sm">${esc(t)}</div></div>${k}</div>`;
 seiten.heute = { titel: () => 'Heute', html() {
@@ -17,7 +24,7 @@ seiten.heute = { titel: () => 'Heute', html() {
   const term = A.L.filter((l) => l.termin && gleicherTag(l.termin, now)).sort((a, b) => a.termin - b.termin), gk = A.gkal.filter((e) => !e.k && !e.ganz && gleicherTag(e.s, now) && !term.some((l) => Math.abs(l.termin - e.s) < 6e4));
   const offen = A.L.filter((l) => l.triage.a === 'ergebnis'), morgen = A.L.filter((l) => l.termin && gleicherTag(l.termin, naechsterWerktag(now)) && !l.nachrichten.some((e) => /erinnerung/.test(e.vorlage || '') && e.ts > l.termin - 4 * TAG));
   const aufg = M.offeneAufgaben(A.S), still = an('antwort') ? St.ohneAntwort(A.L, A.s.antwortTage) : [], lange = St.ohneKontakt(A.L, A.s.kontaktTage).filter((l) => !still.includes(l));
-  if (!A.L.length) return `<div class="seite">${kopf('Willkommen', 'So kommst du los')}${willkommen()}</div>`;
+  if (!A.L.length) return `<div class="seite">${kopf('Willkommen', 'So kommst du los')}${tourHinweis()}${willkommen()}</div>`;
   const n = handy() ? 3 : 6;
   return `<div class="seite">${kopf(handy() ? 'Heute' : `Guten ${std < 11 ? 'Morgen' : std < 18 ? 'Tag' : 'Abend'}${A.s.name ? ', ' + A.s.name.split(' ')[0] : ''}`, fmt.wl(now), `<div class="search nurmac">${I('search', 18)}<input id="q0" type="search" placeholder="Firma, Nummer oder E-Mail" data-i="suchStart" aria-label="Kunden suchen"></div>${knopf('Heute fertig?', 'heuteFertig', { icon: 'circle-check', art: 'nurmac' })}${knopf('', 'geh', { icon: 'search', g: 21, titel: 'Suchen', art: 'nurhandy', d: { s: 'kunden', t: 'suche' } })}`)}
   ${A.ordnerHinweis ? `<div class="banner"><span>${A.ordnerHinweis === 'recht' ? 'Für die tägliche Sicherung will Chrome einmal gefragt werden.' : 'Der Ordner für die tägliche Sicherung ist nicht erreichbar.'}</span>${A.ordnerHinweis === 'recht' ? knopf('Erlauben', 'ordnerJetzt', { icon: 'folder', art: 'k' }) : knopf('Einstellungen', 'geh', { art: 'k', d: { s: 'einstellungen' } })}</div>` : ''}<div class="card pad">${zieleHtml()}</div>
@@ -26,12 +33,13 @@ seiten.heute = { titel: () => 'Heute', html() {
   ${jetzt.length > n ? `<button class="link" style="align-self:center" data-a="geh" data-s="triage">${mehrz(jetzt.length - n, 'weiterer Kunde', 'weitere Kunden')}</button>` : ''}
   ${an('tagesliste') && +A.s.tagesliste ? tagesListe() : ''}
   ${still.length ? block(`Seit ${mehrz(A.s.antwortTage, 'Tag', 'Tagen')} ohne Antwort`, still.slice(0, 5).map((l) => { const wa = l.nachrichten[0].typ === 'wa' && l.wa; return kurz(l, `${wa ? 'WhatsApp' : 'Mail'} vom ${fmt.d(l.nachrichten[0].ts)}`, wa || l.mail ? knopf('Nachfassen', 'nachrichtMit', { art: 'k', d: { id: l.id, art: wa ? 'wa' : 'mail', v: wa ? 'wa_link' : 'nachfass' } }) : knopf('Dran bleiben', 'wv', { art: 'k', d: { id: l.id } })); }).join(''), still.length > 5 ? `<button class="link" data-a="filter" data-f="antwort">Alle ${still.length}</button>` : '') : ''}
-  ${an('belege') ? belegeHeute() : ''}
+  ${antwortHeute()}${an('belege') ? belegeHeute() : ''}
   ${offen.length ? block('Wie lief der Termin?', offen.map((l) => kurz(l, wann(l.termin), knopf('Eintragen', 'terminWar', { art: 'k', d: { id: l.id } }))).join('')) : ''}
   ${an('kontakt7') && lange.length ? block(`Seit ${A.s.kontaktTage} Tagen kein Kontakt`, lange.slice(0, 4).map((l) => kurz(l, l.letzterKontakt ? `Zuletzt am ${fmt.dj(l.letzterKontakt)}` : 'Noch nie', knopf('Dran bleiben', 'wv', { art: 'k', d: { id: l.id } }))).join(''), lange.length > 4 ? `<button class="link" data-a="filter" data-f="lange">Alle ${lange.length}</button>` : '') : ''}</div>
   <div class="col g18"><section class="card"><div class="kopf"><h2>Termine heute</h2></div>${[...term.map((l) => [l.termin, `<b>${esc(l.name)}</b><div class="row" style="margin-top:3px">${statusTag(l)}</div>`, l.id]), ...gk.map((e) => [e.s, `<b>${esc(e.titel)}</b><div class="mu sm">Google Kalender</div>`])].sort((a, b) => a[0] - b[0]).map(([t, h, id]) => `<${id ? `a href="#/termine/${encodeURIComponent(id)}"` : 'div'} class="row" style="padding:11px 18px;gap:16px;border-top:1px solid var(--ln);color:inherit;text-decoration:none"><b class="num" style="font-size:1.07rem;color:var(--p)">${fmt.t(t)}</b><div>${h}</div></${id ? 'a' : 'div'}>`).join('') || leerText('Heute keine Termine.')}</section>
   ${morgen.length ? block('Erinnerung schicken', morgen.map((l) => kurz(l, `Termin ${wann(l.termin)}`, l.wa || l.mail ? knopf('Erinnern', 'nachrichtMit', { art: 'k', d: { id: l.id, art: l.wa ? 'wa' : 'mail', v: l.wa ? 'wa_erinnerung' : 'erinnerung' } }) : '')).join('')) : ''}
-  ${block('Aufgaben', aufg.slice(0, 6).map((a) => aufgabenZeile(a, true)).join('') || leerText('Keine offenen Aufgaben.'), knopf('', 'aufgabe', { icon: 'plus', art: 'k', titel: 'Neue Aufgabe' }))}
+  ${nachHeute()}
+  ${block('Aufgaben', aufg.slice(0, 6).map((a) => aufgabenZeile(a, true)).join('') || leerText('Keine offenen Aufgaben.'), `<span class="row g8">${aufg.length > 6 ? `<button class="link" data-a="geh" data-s="aufgaben">Alle ${aufg.length}</button>` : ''}${knopf('', 'aufgabe', { icon: 'plus', art: 'k', titel: 'Neue Aufgabe' })}</span>`)}
   ${an('tipps') ? `<p class="mu sm" style="padding:0 4px">Tipp: ${esc(TIPPS[Math.floor(+tagStart() / TAG) % TIPPS.length])}</p>` : ''}
   ${knopf('Heute fertig?', 'heuteFertig', { icon: 'circle-check', art: 'nurhandy' })}</div></div></div>`;
 } };
@@ -47,7 +55,7 @@ export const willkommen = () => `<div class="drei">
   <section class="card pad col g14"><h2>Erst mal ausprobieren</h2><p>Der Übungsmodus zeigt erfundene Firmen. Nichts davon wird gespeichert.</p>${knopf('Übungsmodus starten', 'uebungAn', { icon: 'play', art: A.addon ? '' : 'f' })}</section></div>`;
 akt.heuteFertig = () => {
   const h = St.heute(A.S), offen = M.anrufListe(A.L).length, rr = A.L.filter((l) => l.rueckruf && tagDiff(l.rueckruf) <= 0).length, te = A.L.filter((l) => l.triage.a === 'ergebnis').length, m = A.L.filter((l) => l.termin && tagDiff(l.termin) === 1), au = M.offeneAufgaben(A.S).filter((a) => a.am && tagDiff(a.am) <= 0).length, w = St.wochenziel(A.S, A.s.zielWoche);
-  const z = [[rr, 'Rückruf ist noch offen', 'Rückrufe sind noch offen', 'triage'], [te, 'Termin hat noch kein Ergebnis', 'Termine haben noch kein Ergebnis', 'termine'], [au, 'Aufgabe ist fällig', 'Aufgaben sind fällig', 'heute'], [offen, 'Kunde steht noch auf der Anrufliste', 'Kunden stehen noch auf der Anrufliste', 'triage']].filter((x) => x[0]);
+  const z = [[rr, 'Rückruf ist noch offen', 'Rückrufe sind noch offen', 'triage'], [te, 'Termin hat noch kein Ergebnis', 'Termine haben noch kein Ergebnis', 'termine'], [au, 'Aufgabe ist fällig', 'Aufgaben sind fällig', 'aufgaben'], [offen, 'Kunde steht noch auf der Anrufliste', 'Kunden stehen noch auf der Anrufliste', 'triage']].filter((x) => x[0]);
   dialog({ titel: z.length ? 'Fast fertig' : 'Alles erledigt', html: `${z.length ? `<div>${z.map((x) => `<button class="kv" style="width:100%;border:0;border-top:1px solid var(--ln);background:none;text-align:left" data-a="geh" data-s="${x[3]}"><b>${mehrz(x[0], x[1], x[2])}</b>${I('chevron-right', 18)}</button>`).join('')}</div>` : '<p>Für heute ist nichts mehr offen.</p>'}<div class="card">${[['Anrufe', h.anrufe], ['Erreicht', h.erreicht], ['Termine', h.termine], ['Nachrichten', h.nachrichten], ['Termine diese Woche', `${w.woche.termine} von ${A.s.zielWoche}`]].map((k) => `<div class="kv" style="padding:8px 14px"><span>${k[0]}</span><b class="num">${k[1]}</b></div>`).join('')}</div>${m.length ? `<p>Morgen: ${m.map((l) => `${fmt.t(l.termin)} ${esc(l.name)}`).join(', ')}</p>` : ''}`, fuss: knopf('Schließen', 'zu') });
 };
 

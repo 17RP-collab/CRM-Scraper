@@ -1,14 +1,15 @@
 /* Für Video- und UGC-Angebote: Score, Auswertung der laufenden Anzeigen, Video-Ideen, Wettbewerber, Pakete und Portfolio */
 import * as U from '../kern/ugc.js';
 import { neueId } from '../kern/modell.js';
-import { A, $, esc, knopf, feld, akt, setzeEinst, tu, zeichne, kopieren, dialog, schliessen, kundeLink, adsTag } from './app.js';
+import { vergleichVon } from './s-vergleich.js';
+import { A, $, esc, an, knopf, feld, akt, setzeEinst, tu, zeichne, kopieren, dialog, schliessen, kundeLink, adsTag } from './app.js';
 import { sprache } from '../kern/zeit.js';
 const runde = {};
 const ideenVon = (l) => U.ideen(l, runde[l.id] || 0, A.s.sprache === 'en');
 /* Was fällt an den Anzeigen auf? Steht über der Liste der Anzeigen. */
 export const befundHtml = (l) => { const B = U.befund(l.ads); return B.length ? `<ul class="befund">${B.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''; };
 export const ideenHtml = (l) => {
-  const u = U.ugcScore(l), W = U.wettbewerber(l, A.L), I = ideenVon(l);
+  const u = U.ugcScore(l), W = an('vergleich') && vergleichVon(l) ? [] : U.wettbewerber(l, A.L), I = ideenVon(l);
   return `<section class="card pad o2"><div class="row sp"><h2>Video-Ideen</h2><span class="tag ${u.punkte >= 60 ? 'g' : u.punkte >= 35 ? '' : 'n'} num" title="Wie gut passt diese Firma zu einem Video-Angebot?">UGC-Score ${u.punkte}</span></div>
   ${u.gruende.length ? `<ul class="befund mu sm">${u.gruende.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
   <ol class="ideen">${I.map((x, i) => `<li><b translate="no">${esc(x.titel)}</b><div translate="no">${esc(x.text)}</div><div class="row g14">${l.mail && !l.sperre ? `<button class="link sm" data-a="ideeMail" data-id="${esc(l.id)}" data-i="${i}">In eine Mail</button>` : ''}<button class="link sm" data-a="ideeNotiz" data-id="${esc(l.id)}" data-i="${i}">Als Notiz</button></div></li>`).join('')}</ol>

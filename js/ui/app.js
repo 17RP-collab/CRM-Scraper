@@ -4,8 +4,11 @@ import { vorlagenSprache } from '../kern/texte.js';
 import { uebersetze } from '../sprache.js';
 import { fmt, sprache } from '../kern/zeit.js';
 import { ICONS } from '../icons.js';
+import { grab } from '../kern/papier.js';
+import { scoreSetzen } from '../kern/treffer.js';
+import { eigeneSetzen } from '../kern/formular.js';
 import * as Sp from '../speicher.js';
-export const VERSION = '3.2.0';
+export const VERSION = '3.3.0';
 /* Läuft die App im Add-on selbst? Dann gibt es keine Anmeldung bei Google, weil Google dorthin nicht zurückleitet. */
 export const INNEN = location.protocol === 'chrome-extension:';
 export const A = { S: null, s: null, L: [], je: {}, uebung: false, seite: 'heute', teil: '', entwurf: {}, wahl: new Set(), filter: {}, offen: {}, addon: null, addonWeb: false, fehler: '', gkal: [], lauf: null, geaendert: false };
@@ -16,16 +19,16 @@ const daten = (d) => Object.entries(d || {}).map(([k, v]) => ` data-${k}="${esc(
 /* knopf(Text, Aktion, {icon, art:'f'|'k'|'r', d:{...}, titel}) */
 export const knopf = (text, a, o = {}) => `<button type="button" class="btn ${o.art || ''} ${text ? '' : 'i'}" data-a="${a}"${daten(o.d)}${o.id ? ` id="${o.id}"` : ''}${o.titel || !text ? ` title="${esc(o.titel || '')}" aria-label="${esc(o.titel || text)}"` : ''}${o.aus ? ' disabled' : ''}>${o.icon ? I(o.icon, o.g || 18) : ''}${esc(text)}</button>`;
 export const chip = (text, a, an, d, n) => `<button type="button" class="chip" data-a="${a}"${daten(d)} aria-pressed="${!!an}">${esc(text)}${n == null ? '' : `<b>${n}</b>`}</button>`;
-export const feld = (id, text, wert = '', o = {}) => `<label class="feld"><span>${esc(text)}</span>${o.zeilen ? `<textarea id="${id}" rows="${o.zeilen}" placeholder="${esc(o.ph || '')}"${daten(o.d)}>${esc(wert)}</textarea>` : `<input id="${id}" type="${o.typ || 'text'}" value="${esc(wert)}" placeholder="${esc(o.ph || '')}"${o.modus ? ` inputmode="${o.modus}"` : ''}${o.min != null ? ` min="${o.min}"` : ''}${o.max != null ? ` max="${o.max}"` : ''}${o.schritt ? ` step="${o.schritt}"` : ''}${o.ac ? ` autocomplete="${o.ac}"` : ' autocomplete="off"'}${daten(o.d)}>`}${o.hilfe ? `<small>${esc(o.hilfe)}</small>` : ''}</label>`;
-export const wahl = (id, text, liste, wert, o = {}) => `<label class="feld"><span class="${o.still ? 'sr' : ''}">${esc(text)}</span><select id="${id}"${daten(o.d)}>${liste.map((x) => (Array.isArray(x) && Array.isArray(x[1]) ? `<optgroup label="${esc(x[0])}">${x[1].map((y) => opt(y, wert)).join('')}</optgroup>` : opt(x, wert))).join('')}</select>${o.hilfe ? `<small>${esc(o.hilfe)}</small>` : ''}</label>`;
+export const feld = (id, text, wert = '', o = {}) => `<label class="feld"><span>${esc(text)}</span>${o.zeilen ? `<textarea id="${esc(id)}" rows="${o.zeilen}" placeholder="${esc(o.ph || '')}"${daten(o.d)}>${esc(wert)}</textarea>` : `<input id="${esc(id)}" type="${o.typ || 'text'}" value="${esc(wert)}" placeholder="${esc(o.ph || '')}"${o.modus ? ` inputmode="${o.modus}"` : ''}${o.min != null ? ` min="${o.min}"` : ''}${o.max != null ? ` max="${o.max}"` : ''}${o.schritt ? ` step="${o.schritt}"` : ''}${o.ac ? ` autocomplete="${o.ac}"` : ' autocomplete="off"'}${daten(o.d)}>`}${o.hilfe ? `<small>${esc(o.hilfe)}</small>` : ''}</label>`;
+export const wahl = (id, text, liste, wert, o = {}) => `<label class="feld"><span class="${o.still ? 'sr' : ''}">${esc(text)}</span><select id="${esc(id)}"${daten(o.d)}>${liste.map((x) => (Array.isArray(x) && Array.isArray(x[1]) ? `<optgroup label="${esc(x[0])}">${x[1].map((y) => opt(y, wert)).join('')}</optgroup>` : opt(x, wert))).join('')}</select>${o.hilfe ? `<small>${esc(o.hilfe)}</small>` : ''}</label>`;
 const opt = (x, wert) => { const [k, t] = Array.isArray(x) ? x : [x, x]; return `<option value="${esc(k)}"${String(k) === String(wert) ? ' selected' : ''}>${esc(t)}</option>`; };
 export const schalter = (text, hilfe, an, c, d) => `<label class="schalt"><span><b>${esc(text)}</b>${hilfe ? `<br><span class="mu sm">${esc(hilfe)}</span>` : ''}</span><input type="checkbox" data-c="${c}"${daten(d)}${an ? ' checked' : ''}></label>`;
 export const euro = (n) => `${Math.round(n).toLocaleString(sprache.ort)} €`;
-export const mehrz = (n, e, m) => `${n} ${n === 1 ? e : m}`;
+export const mehrz = (n, e, m) => `${typeof n === 'number' ? n : esc(n)} ${n === 1 ? e : m}`;
 
 /* ---------- Einstellungen nur für dieses Gerät ---------- */
 export const handy = () => matchMedia('(max-width:860px)').matches;
-const GER = { anruf: 'tel', wa: 'normal', gross: false, thema: 'hell', farbe: 'petrol', start: 'heute', diktat: false, autowahl: false, fokus: false, sperre: 15, sprache: 'de' };
+const GER = { anruf: 'tel', wa: 'normal', gross: false, thema: 'hell', farbe: 'petrol', start: 'heute', diktat: false, autowahl: false, fokus: false, sperre: 15, sprache: 'de', diktatAus: false, diktatOk: false, diktatSprache: '', melden: false };
 export const FARBEN = [['petrol', 'Petrol, wie bisher'], ['blau', 'Blau'], ['violett', 'Violett'], ['graphit', 'Graphit']], THEMEN = [['hell', 'Hell'], ['dunkel', 'Dunkel'], ['auto', 'System']];
 export const ger = () => ({ ...GER, ...Sp.lokal.get('ger', {}) });
 export const gerSetzen = (o) => { Sp.lokal.set('ger', { ...ger(), ...o }); aussehen(); };
@@ -34,7 +37,7 @@ export const an = (f) => !A.s.aus[f];
 
 /* ---------- Daten ändern ---------- */
 const offenS = new Set(); let timer = 0, sicherung = Promise.resolve(); export const haken = { geaendert: () => {} };
-export function rechne() { A.s = M.einstellungen(A.S); vorlagenSprache(A.s.sprache === 'en'); A.L = M.baueLeads(A.S, A.s); A.je = Object.fromEntries(A.L.map((l) => [l.id, l])); }
+export function rechne() { A.s = M.einstellungen(A.S); M.stufenSetzen(A.s.stufen); eigeneSetzen(A.s.eigeneFelder); scoreSetzen(A.s.scoreG); vorlagenSprache(A.s.sprache === 'en'); A.L = M.baueLeads(A.S, A.s); A.je = Object.fromEntries(A.L.map((l) => [l.id, l])); }
 export function schmutzig(...s) {
   s.forEach((x) => offenS.add(x)); if (A.uebung) { offenS.clear(); return; }
   A.geaendert = true; Sp.lokal.set('geaendert', 1); clearTimeout(timer); timer = setTimeout(sichernJetzt, 60); haken.geaendert();
@@ -55,6 +58,8 @@ export function setze(samm, r) { const alt = A.S[samm][r.id]; if (spur) spur.pus
 export const setzeMeta = (k, f, v) => setze('meta', { id: M.metaId(k, f), k, f, v });
 export const setzeEinst = (id, v) => setze('einst', { id, v });
 export const weg = (samm, id) => A.S[samm][id] && setze(samm, { id, x: 1, ...(A.S[samm][id].k ? { k: A.S[samm][id].k } : {}) });
+/* Löschen in den Papierkorb, g: gehört zu diesem gelöschten Kunden */
+export const ablegen = (samm, id, g = '') => { const r = A.S[samm][id]; if (r && !r.x) setze(samm, grab(r, g)); };
 /* tu(fn, Meldung, {knopf:[Text, fn], danach}) */
 export function tu(fn, meldung, o = {}) {
   spur = []; let r; try { r = fn(); } finally { o.spur = spur; spur = null; } const s = o.spur; neu(); if (typeof meldung === 'function') meldung = meldung();
@@ -133,7 +138,7 @@ export const geldzeile = (l) => [l.branche, l.ort, l.wert ? euro(l.wert) : ''].f
 /* Google-Bewertung und Facebook-Ads, überall gleich */
 export const sterneHtml = (s, n) => (s ? `<span class="stern num" title="${s.toLocaleString(sprache.ort)} Sterne aus ${mehrz(n, 'Google-Bewertung', 'Google-Bewertungen')}"><i aria-hidden="true">★</i> ${s.toLocaleString(sprache.ort, { minimumFractionDigits: 1 })} <span class="mu">(${n.toLocaleString(sprache.ort)})</span></span>` : '<span class="mu sm">keine Bewertungen</span>');
 export const adsTag = (a, leer = '') => (!a ? leer : a.status === 'ja' ? `<span class="tag o">${mehrz(a.n, 'Anzeige aktiv', 'Anzeigen aktiv')}</span>` : a.status === 'nein' ? '<span class="tag n">keine Ads</span>' : '<span class="tag n">Ads nicht lesbar</span>');
-const GICON = [[/^Rückruf (Mo|Di|Mi|Do|Fr|Sa|So|Tue|Wed|Thu|Sun|morgen|tomorrow|am |\d)/, 'clock', 0], [/^Rückruf/, 'clock', 1], [/Ergebnis fehlt|ohne Ergebnis/, 'circle-help', 1], [/^Termin/, 'calendar', 0], [/^(Verhandlung|Angebot)/, 'hourglass', 1], [/^Neu/, 'sparkles', 0], [/^Sequenz/, 'send', 0], [/nicht erreicht/, 'phone-missed', 0], [/^Hat geantwortet/, 'message-circle', 1], [/^Aufgabe/, 'list-checks', 1], [/^Heiß/, 'flame', 1], [/^Von dir/, 'hand', 0]];
+const GICON = [[/^Rückruf (Mo|Di|Mi|Do|Fr|Sa|So|Tue|Wed|Thu|Sun|morgen|tomorrow|am |\d)/, 'clock', 0], [/^Rückruf/, 'clock', 1], [/Ergebnis fehlt|ohne Ergebnis/, 'circle-help', 1], [/^Termin/, 'calendar', 0], [/^(Verhandlung|Angebot)| seit \d+ Tage?n?$| nachfassen$/, 'hourglass', 1], [/^Neu/, 'sparkles', 0], [/^Sequenz/, 'send', 0], [/nicht erreicht/, 'phone-missed', 0], [/^Hat geantwortet/, 'message-circle', 1], [/^Aufgabe/, 'list-checks', 1], [/^Heiß/, 'flame', 1], [/^Von dir/, 'hand', 0]];
 export function grundZeile(l, n = 1) { return l.triage.gruende.slice(0, n).map((g) => { const x = GICON.find(([r]) => r.test(g)) || [0, 'info', 0]; return `<div class="gr ${x[2] ? 'warn' : ''}">${I(x[1], 17)}<span>${esc(g)}</span></div>`; }).join(''); }
 /* Team: ein Pfeil mit Namen heißt weitergeleitet, zwei Personen heißt vom Partner bekommen */
 export const teamTag = (l) => { const t = l.team; if (!t) return ''; const n = esc(t.name); if (t.dran === 'du') return `<span class="tag team" title="An ${n} weitergeleitet, ${n} arbeitet damit">${I('forward', 15)}${n}</span>`; if (t.von === 'du') return `<span class="tag team ${t.ende ? 'n' : ''}" title="${t.ende ? `${n} hat den Lead zurückgeholt` : `Zugeteilt von ${n}`}">${I('users', 15)}Von ${n}</span>`; return ''; };

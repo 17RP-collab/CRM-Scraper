@@ -24,7 +24,7 @@ export const abWerktag = (d) => { let x = tagStart(d); while (istFrei(x)) x = pl
 export const sprache = { en: false, ort: 'de-DE' };
 export function zeitSprache(en) { sprache.en = !!en; sprache.ort = en ? 'en-GB' : 'de-DE'; }
 const formate = (ort) => { const f = (o) => new Intl.DateTimeFormat(ort, o); return { d: f({ day: '2-digit', month: '2-digit' }), dj: f({ day: '2-digit', month: '2-digit', year: 'numeric' }), t: f({ hour: '2-digit', minute: '2-digit' }), wl: f({ weekday: 'long', day: 'numeric', month: 'long' }), wk: f({ weekday: 'short', day: '2-digit', month: '2-digit' }), w: f({ weekday: 'long' }), m: f({ month: 'long', year: 'numeric' }) }; }, F = { de: formate('de-DE'), en: formate('en-GB') };
-export const fmtIn = (en, k, d) => (d ? F[en ? 'en' : 'de'][k].format(new Date(d)) : '');
+export const fmtIn = (en, k, d) => { const t = d ? new Date(d) : NaN; return Number.isNaN(+t) ? '' : F[en ? 'en' : 'de'][k].format(t); };
 export const fmt = Object.fromEntries(Object.keys(F.de).map((k) => [k, (d) => fmtIn(sprache.en, k, d)]));
 const w = (de, en) => (sprache.en ? en : de);
 export const wann = (t, now = Date.now()) => { const n = tagDiff(t, now), u = fmt.t(t); return n === 0 ? `${w('heute', 'today')} ${u}` : n === 1 ? `${w('morgen', 'tomorrow')} ${u}` : n === -1 ? `${w('gestern', 'yesterday')} ${u}` : `${n > 1 && n < 7 ? fmt.w(t) : fmt.d(t)} ${u}`; };

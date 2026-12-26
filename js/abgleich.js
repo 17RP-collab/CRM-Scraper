@@ -2,6 +2,7 @@
 import { zusammen, zurueckholen, SAMMLUNGEN } from './kern/modell.js';
 import { dateiPacken, dateiLesen, b64, ausB64, zufall } from './krypto.js';
 import { geheim, lokal, dokLesen, dokWeg } from './speicher.js';
+import { imKorb } from './kern/papier.js';
 import { tagKey } from './kern/zeit.js';
 import { behalte } from './kern/datei.js';
 import * as G from './google.js';
@@ -55,7 +56,7 @@ export async function sicherungHolen(S, id) { const k = await schluesselHolen();
 async function dokumente(S, k, liste) {
   const hoch = lokal.get('dokHoch', {}); for (const m of Object.values(S.meta)) {
     if (!String(m.f || '').startsWith('dok_') && !/\|dok_/.test(m.id)) continue; const id = m.id.split('|dok_')[1], name = `crm-dok-${id}.lcc`, da = liste.find((f) => f.name === name);
-    if (m.x || !m.v) { if (hoch[id] !== 'weg') { if (da) await G.entfernen(da.id); await dokWeg(id); hoch[id] = 'weg'; lokal.set('dokHoch', hoch); } continue; }
+    if (imKorb(m)) continue; /* liegt noch im Papierkorb */ if (m.x || !m.v) { if (hoch[id] !== 'weg') { if (da) await G.entfernen(da.id); await dokWeg(id); hoch[id] = 'weg'; lokal.set('dokHoch', hoch); } continue; }
     if (da) continue; const f = await dokLesen(id); if (!f) continue; await G.ablegen(name, await dateiPacken(k, { n: f.name, typ: f.type, d: b64(new Uint8Array(await f.arrayBuffer())) })); hoch[id] = 'ja'; lokal.set('dokHoch', hoch);
   }
 }

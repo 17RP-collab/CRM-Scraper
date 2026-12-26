@@ -1,6 +1,7 @@
 /* Speicher auf dem Gerät: IndexedDB, jede Sammlung einzeln verschlüsselt */
 import { SAMMLUNGEN, leer, zusammen } from './kern/modell.js';
 import { zufall, schluessel, zuJson, aufJson, zu, auf, einpacken, auspacken } from './krypto.js';
+import { bioAnlegen, bioOeffnen } from './bio.js';
 const NAME = 'lead-cockpit-crm'; /* bleibt so, sonst wären die Daten älterer Versionen weg */ let db, roh = null, key = null;
 export const lokal = { get: (k, v = null) => { try { const x = localStorage.getItem('lcc.' + k); return x == null ? v : JSON.parse(x); } catch { return v; } }, set: (k, v) => { try { v == null ? localStorage.removeItem('lcc.' + k) : localStorage.setItem('lcc.' + k, JSON.stringify(v)); } catch { /* voll oder gesperrt */ } } };
 const auftrag = (r) => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
@@ -17,7 +18,12 @@ export async function start() {
   key = await schluessel(roh); return p ? 'offen' : 'neu';
 }
 export async function entsperren(pin) { const p = await lies('kv', 'schluessel'); const r = await auspacken(p, pin); if (!r) return false; roh = r; key = await schluessel(roh); return true; }
-export async function pinSetzen(pin) { await schreibe('kv', [['schluessel', pin ? await einpacken(roh, pin) : { art: 'offen', roh }]]); }
+export async function pinSetzen(pin) { await schreibe('kv', [['schluessel', pin ? await einpacken(roh, pin) : { art: 'offen', roh }]], pin ? [] : ['bio']); }
+/* Fingerabdruck oder Gesicht: nur zusätzlich zur PIN, nie allein */
+export const bioDa = async () => { try { return !!(await lies('kv', 'bio')); } catch { return false; } };
+export async function bioEin() { const p = await lies('kv', 'schluessel'); if (!roh || !p || p.art !== 'pin') throw new Error('Leg zuerst eine PIN fest.'); await schreibe('kv', [['bio', await bioAnlegen(roh)]]); }
+export const bioAus = () => schreibe('kv', [], ['bio']);
+export async function bioEntsperren() { const p = await lies('kv', 'bio'); if (!p) throw new Error('Das hat nicht geklappt. Nimm deine PIN.'); roh = await bioOeffnen(p); key = await schluessel(roh); return true; }
 export const pinStimmt = async (pin) => !!(await auspacken(await lies('kv', 'schluessel'), pin));
 export async function laden() { const S = leer(); for (const s of SAMMLUNGEN) { const p = await lies('kv', 's:' + s); if (p) S[s] = await aufJson(key, p); } return S; }
 /* Zweiter Tab offen: erst mit dem gespeicherten Stand zusammenführen, dann schreiben */
