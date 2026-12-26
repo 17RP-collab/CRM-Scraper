@@ -14,7 +14,7 @@ export const leer = () => Object.fromEntries(SAMMLUNGEN.map((k) => [k, {}]));
 export const neueId = () => Date.now().toString(36) + '-' + [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
 export const STANDARD = {
-  name: '', firma: '', angebot: '', signatur: '', telefon: '', buchungslink: '', zielAnrufe: 20, zielErreicht: 8, zielTermine: 2, zielWoche: 5,
+  name: '', firma: '', angebot: '', signatur: '', sigBild: null, website: '', telefon: '', buchungslink: '', zielAnrufe: 20, zielErreicht: 8, zielTermine: 2, zielWoche: 5,
   anrufVon: '08:00', anrufBis: '20:00', arbeitVon: '09:00', arbeitBis: '18:00', morgenUm: '08:30', kalRueckruf: false, terminDauer: 30, puffer: 0,
   rueckgaengig: 5, waAb: 3, ruheTage: 30, kontaktTage: 7, nachrichtenLimit: 50, blockMin: 25, pauseMin: 5, hinweisUm: '15:00',
   team: [], portfolio: '', pakete: [], sprache: 'de', kontakteTeam: true, beleg: {},

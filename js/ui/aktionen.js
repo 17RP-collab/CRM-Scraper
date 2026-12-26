@@ -12,6 +12,8 @@ import { lokal } from '../speicher.js';
 import { ue } from '../sprache.js';
 import { geraet } from '../abgleich.js';
 import { vorLoeschen } from './s-team.js';
+import { mitUnterschrift } from '../kern/signatur.js';
+import { bildZeile, mitBild, sigBlock } from './s-signatur.js';
 import { A, $, esc, knopf, chip, feld, wahl, euro, ger, an, setze, setzeMeta, tu, weg, zeichne, geh, akt, wechsel, tippen, dialog, schliessen, frage, toast, kopieren, laden, oeffnen, handy, neu } from './app.js';
 
 /* Passt der Eintrag zum fälligen Schritt einer Sequenz, rückt sie weiter */
@@ -124,14 +126,14 @@ const beleg = () => (A.nd && A.nd.beleg && A.S.belege[A.nd.beleg]) || null, bele
 const gmail = (art) => art === 'mail' && G.an('mail');
 wechsel.nVorlage = (v) => nFuelle(v);
 function nFuelle(vid) {
-  const l = A.je[A.nd.id], v = vorlagen().find((x) => x.id === vid); A.nd.v = v; const l2 = { ...l, idee: A.nd.idee, beleg: beleg() }, text = T.fuellen(v.text, l2, A.s), betreff = T.fuellen(v.betreff, l2, A.s), W = [];
+  const l = A.je[A.nd.id], v = vorlagen().find((x) => x.id === vid); A.nd.v = v; const l2 = { ...l, idee: A.nd.idee, beleg: beleg() }, text = A.nd.art === 'mail' ? mitUnterschrift(T.fuellen(v.text, l2, A.s), v.text, sigBlock(), A.s.name) : T.fuellen(v.text, l2, A.s), betreff = T.fuellen(v.betreff, l2, A.s), W = [];
   const lu = T.luecken(`${v.betreff}\n${v.text}`, l2, A.s); if (lu.length) W.push(`Hier fehlt etwas, der Text hat dort eine Lücke: ${lu.join(', ')}.`);
   const letzte = l.nachrichten.find((e) => e.ts > Date.now() - 14 * TAG); if (letzte && an('doppelt')) W.push(`Du hast ${gleicherTag(letzte.ts, Date.now()) ? 'heute' : `am ${fmt.d(letzte.ts)}`} schon ${letzte.typ === 'wa' ? 'eine WhatsApp' : 'eine Mail'} geschickt.`);
   const n = gesendetHeute(A.S); if (n >= A.s.nachrichtenLimit) W.push(`Heute sind schon ${n} Nachrichten raus. Dein Limit ist ${A.s.nachrichtenLimit}.`);
   if (gmail(A.nd.art) && !A.uebung && !G.bereit('mail')) W.push('Gmail ist gerade nicht verbunden. Verbinde es in den Einstellungen unter „Mails verschicken“ oder nimm den Entwurf.');
   if (M.fern(l)) W.push(l.team.dran === 'du' ? `${l.team.name} arbeitet gerade mit diesem Lead.` : `${l.team.name} hat diesen Lead zurückgeholt.`);
   if (l.stufe === 'kein' && l.eintraege.some((e) => /keine anrufe|nicht mehr|kein kontakt/i.test(e.t || ''))) W.push('Dieser Kunde wollte keinen Kontakt mehr.');
-  $('#nd').innerHTML = `<div class="col g14">${W.map((w) => `<div class="banner"><span>${esc(w)}</span></div>`).join('')}${A.nd.art === 'mail' ? feld('n-b', 'Betreff', betreff) : ''}${l2.beleg ? `<div class="banner i"><span>Anhang: ${esc(dateiname(l2.beleg))}</span>${knopf('Ansehen', 'belegPdf', { icon: 'download', art: 'k', d: { id: l2.beleg.id } })}</div>` : ''}${feld('n-t', 'Text', text, { zeilen: A.nd.art === 'mail' ? 13 : 7 })}${A.nd.art === 'mail' ? `<div class="chips">${A.s.pakete.length ? knopf('Pakete einfügen', 'nEin', { icon: 'plus', art: 'k', d: { w: 'pakete' } }) : ''}${an('ugc') ? knopf('Video-Idee einfügen', 'nEin', { icon: 'lightbulb', art: 'k', d: { w: 'idee' } }) : ''}</div>` : ''}${an('rechtshinweis') && ['Erstkontakt', 'Nachfassen', 'Rückhol'].includes(v.anlass) && !l.geantwortet ? '<p class="mu sm">Werbung per E-Mail oder WhatsApp braucht in Deutschland vorher eine Einwilligung (§ 7 UWG), auch bei Firmen. Ein Anruf ist erlaubt, wenn du ein mutmaßliches Interesse begründen kannst.</p>' : ''}</div>`;
+  $('#nd').innerHTML = `<div class="col g14">${W.map((w) => `<div class="banner"><span>${esc(w)}</span></div>`).join('')}${A.nd.art === 'mail' ? feld('n-b', 'Betreff', betreff) : ''}${l2.beleg ? `<div class="banner i"><span>Anhang: ${esc(dateiname(l2.beleg))}</span>${knopf('Ansehen', 'belegPdf', { icon: 'download', art: 'k', d: { id: l2.beleg.id } })}</div>` : ''}${feld('n-t', 'Text', text, { zeilen: A.nd.art === 'mail' ? 13 : 7 })}${A.nd.art === 'mail' ? bildZeile(gmail('mail')) : ''}${A.nd.art === 'mail' ? `<div class="chips">${A.s.pakete.length ? knopf('Pakete einfügen', 'nEin', { icon: 'plus', art: 'k', d: { w: 'pakete' } }) : ''}${an('ugc') ? knopf('Video-Idee einfügen', 'nEin', { icon: 'lightbulb', art: 'k', d: { w: 'idee' } }) : ''}</div>` : ''}${an('rechtshinweis') && ['Erstkontakt', 'Nachfassen', 'Rückhol'].includes(v.anlass) && !l.geantwortet ? '<p class="mu sm">Werbung per E-Mail oder WhatsApp braucht in Deutschland vorher eine Einwilligung (§ 7 UWG), auch bei Firmen. Ein Anruf ist erlaubt, wenn du ein mutmaßliches Interesse begründen kannst.</p>' : ''}</div>`;
 }
 /* Bausteine kommen vor den Gruß, sonst ans Ende */
 export function vorGruss(t, neu) { const i = t.search(/\n\s*\n(?=(Viele|Beste|Herzliche|Liebe|Mit freundlichen|Kind|Best|Many)\b[^\n]*\n)/); return i < 0 ? `${t.trimEnd()}\n\n${neu}` : `${t.slice(0, i)}\n\n${neu}${t.slice(i)}`; }
@@ -148,7 +150,7 @@ akt.nOeffnen = () => {
 akt.nSenden = async (d, el) => {
   const nd = A.nd, l = A.je[nd.id], { b, t } = nText(), lim = +A.s.nachrichtenLimit || 50; if (!b.trim()) throw new Error('Der Betreff fehlt.'); if (!t.trim()) throw new Error('Der Text ist leer.'); if (/\{\{?\s*[a-z_]+\s*\}?\}/.test(b + t)) return toast('Im Text ist noch ein Platzhalter offen.');
   if (gesendetHeute(A.S) >= lim && !nd.trotz) { nd.trotz = true; return toast(`Dein Tageslimit von ${lim} ist erreicht. Klick noch einmal, wenn du trotzdem senden willst.`, [], 6000); }
-  if (!A.uebung) { if (!G.bereit('mail')) return toast('Gmail ist nicht verbunden.', [['Verbinden', () => G.anmelden()]], 8000); el.disabled = true; try { const bl = beleg(); await G.mailSenden({ an: l.mail, betreff: b, text: t, ...(bl ? { anhang: { name: dateiname(bl), typ: 'application/pdf', bytes: pdf(bl) } } : {}) }); } catch (x) { el.disabled = false; throw x; } }
+  if (!A.uebung) { if (!G.bereit('mail')) return toast('Gmail ist nicht verbunden.', [['Verbinden', () => G.anmelden()]], 8000); el.disabled = true; try { const bl = beleg(); await G.mailSenden({ an: l.mail, betreff: b, text: t, ...mitBild(t), ...(bl ? { anhang: { name: dateiname(bl), typ: 'application/pdf', bytes: pdf(bl) } } : {}) }); } catch (x) { el.disabled = false; throw x; } }
   if (A.nd === nd) schliessen(); neuerEintrag(l.id, { typ: 'mail', vorlage: nd.v.id, t: `E-Mail gesendet: ${b.trim()}` }); belegRaus(nd.beleg); neu(); toast(A.uebung ? 'Übungsmodus: Es wurde nichts gesendet.' : `Mail an ${l.name} ist raus`); if (nd.danach) nd.danach(true);
 };
 /* Erst nach der Bestätigung zählt es als gesendet */
