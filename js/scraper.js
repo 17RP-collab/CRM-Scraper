@@ -1,12 +1,13 @@
 /* Ablauf des Scrapers: erst Google Maps, dann die Websites, dann die Facebook-Ads. Gelesen wird im Add-on, geprüft und gespeichert hier. */
-import { ausschnitte, begriffe, punktOk, radiusOk } from './kern/umkreis.js';
+import { ausschnitte, punktOk, radiusOk } from './kern/umkreis.js';
 import { sauber, webDaten, adsDaten, filtern, FILTER0, crmIndex, kundeAus, mailVon } from './kern/treffer.js';
 import { suchName } from './kern/ads.js';
 import { adsDomain, gadsDaten, merkmale } from './kern/check.js';
+import { suchworte } from './kern/presets.js';
 import * as Sp from './speicher.js';
 import { A, haken, setze, setzeMeta, setzeEinst, tu, neu, toast, mehrz, handy } from './ui/app.js';
 
-export const EIN0 = { begriffe: '', ort: '', mitte: null, radius: 20, tiefe: 'normal', web: true, ads: true, gads: true, land: 'DE' };
+export const EIN0 = { begriffe: '', ort: '', mitte: null, radius: 20, tiefe: 'normal', web: true, ads: true, gads: true, auch: true, land: 'DE' };
 export const scEin = () => ({ ...EIN0, ...((A.s && A.s.scrape) || {}) });
 export const MAX = 5000;
 const WEB_GLEICH = 4, STUMM = 70e3, warte = (ms) => new Promise((r) => setTimeout(r, ms)), zufall = (a, b) => a + Math.random() * (b - a);
@@ -32,12 +33,12 @@ export function ausAddon(d) {
   if (d.art === 'fertig') { if (d.liste && o.teil) o.teil(d.liste); return o.fertig({ ok: !!d.ok, grund: String(d.grund || '').slice(0, 20), erg: d.erg }); }
   o.wach(); if (d.art === 'teil' && o.teil) o.teil(d.liste);
 }
-const GRUND = { zu: 'Das Scraper-Fenster wurde geschlossen.', stumm: 'Das Add-on antwortet nicht. Lade die Seite neu und prüf unter chrome://extensions, ob es an ist.', format: 'Die Seite ließ sich nicht lesen. Vielleicht hat sich dort etwas geändert.', netz: 'Die Seite war nicht erreichbar.', alt: 'Das Add-on hat den Auftrag nicht angenommen. Bitte die neueste Version laden.' };
+const GRUND = { zu: 'Der Scraper-Tab wurde geschlossen.', stumm: 'Das Add-on antwortet nicht. Lade die Seite neu und prüf unter chrome://extensions, ob es an ist.', format: 'Die Seite ließ sich nicht lesen. Vielleicht hat sich dort etwas geändert.', netz: 'Die Seite war nicht erreichbar.', alt: 'Das Add-on hat den Auftrag nicht angenommen. Bitte die neueste Version laden.' };
 
 /* ---------- Der Lauf ---------- */
-export const plan = (e) => { const z = e.mitte && punktOk(e.mitte) ? ausschnitte(e.mitte, e.radius, e.tiefe) : []; return begriffe(e.begriffe).flatMap((q) => z.map((x) => ({ q, ...x }))); };
+export const plan = (e) => { const z = e.mitte && punktOk(e.mitte) ? ausschnitte(e.mitte, e.radius, e.tiefe) : []; return suchworte(e.begriffe, e.auch).flatMap((q) => z.map((x) => ({ q, ...x }))); };
 export const alle = () => (A.sc ? Object.values(A.sc.T) : []);
-const nachFilter = (f) => { const L = filtern(alle(), { ...FILTER0, ...(A.scf || {}), ads: '', mail: false, gads: '', maengel: '' }); const s = new Set(L.map((t) => t.id)); return [...L, ...alle().filter((t) => !s.has(t.id))].filter(f); };
+const nachFilter = (f) => { const L = filtern(alle(), { ...FILTER0, ...(A.scf || {}), ads: '', mail: false, gads: '', maengel: '', insta: '', shop: '', ware: '' }); const s = new Set(L.map((t) => t.id)); return [...L, ...alle().filter((t) => !s.has(t.id))].filter(f); };
 const willWeb = (t) => t.web && !t.www && !t.zu, willGads = (t) => !t.zu && adsDomain(t.web) && (!t.gads || (t.gads.status === 'fehler' && !t.gadsZwei)), willAds = (t) => !t.zu && (!t.ads || (t.ads.status === 'fehler' && !t.adsZwei));
 export const offenes = () => { const s = A.sc; return s ? { maps: Math.max(0, s.plan.length - s.i), web: alle().filter(willWeb).length, gads: alle().filter(willGads).length, ads: alle().filter(willAds).length } : { maps: 0, web: 0, gads: 0, ads: 0 }; };
 export function starten(ein) {
@@ -98,7 +99,7 @@ export function uebernehmen(ids) {
 const CHECK = {
   ads: { geht: () => true, job: (l) => ({ art: 'ads', q: suchName(l.firma || l.name), land: land(l) }), nimm: (l, r) => { const a = adsDaten({ ok: r.ok, liste: (r.erg || {}).liste }, { name: l.firma || l.name, web: l.web, facebook: l.f.facebook }); if (r.ok || !l.ads) setzeMeta(l.id, 'ads', a); }, pause: [1500, 3500] },
   gads: { geht: (l) => !!adsDomain(l.web), nein: 'Dafür braucht die Firma eine eigene Website.', job: (l) => ({ art: 'gads', domain: adsDomain(l.web), land: land(l) }), nimm: (l, r) => { if (r.ok || !l.gads) setzeMeta(l.id, 'gads', gadsDaten({ ok: r.ok, liste: (r.erg || {}).liste })); }, pause: [800, 1800] },
-  web: { geht: (l) => !!l.web, nein: 'Dafür braucht die Firma eine Website.', job: (l) => ({ art: 'web', url: l.web }), nimm: (l, r) => { const w = webDaten({ ...(r.erg || {}), ok: r.ok, grund: r.grund }); if (w.pruef) setzeMeta(l.id, 'pruef', w.pruef); if (!l.mail && w.mail[0]) setzeMeta(l.id, 'd_mail', { w: w.mail[0], ts: Date.now() }); }, pause: [200, 600], einzeln: true },
+  web: { geht: (l) => !!l.web, nein: 'Dafür braucht die Firma eine Website.', job: (l) => ({ art: 'web', url: l.web }), nimm: (l, r) => { const w = webDaten({ ...(r.erg || {}), ok: r.ok, grund: r.grund }); if (w.pruef) setzeMeta(l.id, 'pruef', w.pruef); if (!l.mail && w.mail[0]) setzeMeta(l.id, 'd_mail', { w: w.mail[0], ts: Date.now() }); if (!l.f.instagram && w.social.instagram) setzeMeta(l.id, 'd_instagram', { w: w.social.instagram, ts: Date.now() }); }, pause: [200, 600], einzeln: true },
 };
 const land = (l) => (l.k.adresse && l.k.adresse.land) || 'DE';
 export async function pruefen(ids, art = 'ads') {

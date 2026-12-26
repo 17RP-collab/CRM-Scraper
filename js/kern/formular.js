@@ -1,7 +1,7 @@
 /* Kundendaten: Felder, Wert aus dem Scraper, eigener Wert.
  * Eigene Werte liegen einzeln in meta als d_<Feld> = { w, ts } und gehen immer vor. Ein neuer Scrape überschreibt sie nicht. */
 import { normTel, telOk, telSchoen, mailOk } from './kontakt.js';
-import { webOk, webKurz } from './text.js';
+import { instaName, instaLink, webOk, webKurz } from './text.js';
 export const geld = (v) => { if (typeof v === 'number') return v > 0 ? v : 0; let t = String(v ?? '').replace(/[^\d.,]/g, ''); if (!t) return 0; if (/,\d{1,2}$/.test(t)) t = t.replace(/\./g, '').replace(',', '.'); else if (/\.\d{3}(\D|$)/.test(t)) t = t.replace(/\./g, ''); else t = t.replace(/,/g, ''); const n = parseFloat(t); return n > 0 && n < 1e8 ? n : 0; };
 const deutsch = (iso) => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(iso || ''); return m ? `${m[3]}.${m[2]}.${m[1]}` : iso || ''; };
 const mobil = (n) => /^01[5-7]/.test(n), nummer = (k, art) => { const T = [...new Set((k.tel || []).map(normTel).filter(Boolean))].filter((n) => mobil(n) === art); return T.find(telOk) || T[0] || ''; };
@@ -27,7 +27,7 @@ export function eingabe(key, roh) {
   if (f.art === 'geld') { const n = geld(t); if (!n || /[a-z]/i.test(t.replace(/eur(o)?/i, ''))) throw new Error(`${f.lang}: Bitte nur eine Zahl eintragen.`); return String(Math.round(n * 100) / 100); }
   if (f.art === 'tel') { const n = normTel(t); if (!telOk(n)) throw new Error('Diese Telefonnummer ist nicht vollständig.'); return n; }
   if (f.art === 'mail') { if (!mailOk(t)) throw new Error('Diese E-Mail-Adresse stimmt nicht.'); return t; }
-  if (f.art === 'web') { const w = webOk(t); if (!w) throw new Error(`${f.lang}: Diese Adresse stimmt nicht.`); return w; }
+  if (f.art === 'web') { const w = webOk(key === 'instagram' && instaName(t) ? instaLink(instaName(t)) : t); if (!w) throw new Error(`${f.lang}: Diese Adresse stimmt nicht.`); return w; }
   if (f.art === 'plz') { if (!/^[A-Z\d -]{4,10}$/i.test(t)) throw new Error('Diese Postleitzahl stimmt nicht.'); return t; }
   if (f.art === 'datum') { const d = /^(\d{4})-\d\d-\d\d$/.exec(t); if (!d || +d[1] < 1900 || +d[1] > 2100) throw new Error(`${f.lang}: Dieses Datum stimmt nicht.`); return t; }
   return t;
