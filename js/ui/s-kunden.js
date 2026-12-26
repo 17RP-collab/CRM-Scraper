@@ -1,0 +1,70 @@
+import * as M from '../kern/modell.js';
+import { suche, aehnlich, dubletten } from '../kern/suche.js';
+import { webMaengel } from '../kern/check.js';
+import { ohneKontakt, ohneSchritt, ohneAntwort } from '../kern/statistik.js';
+import { fmt } from '../kern/zeit.js';
+import { A, handy, $, esc, I, knopf, chip, wahl, feld, kopf, leadZeile, leerText, seiten, akt, wechsel, tippen, setze, setzeMeta, tu, weg, zeichne, geh, dialog, schliessen, mehrz, kundeLink, toast, frage } from './app.js';
+import { laufStart, kundenLoeschen, seqDialog, neuerEintrag } from './aktionen.js';
+import { pruefen } from '../scraper.js';
+import { laufKasten } from './s-ads.js';
+import { csvLaden } from './s-import.js';
+
+const FILTER = [['alle', 'Alle', (l) => !M.zu(l)], ['dran', 'Heute dran', (l) => l.triage.p === 'jetzt'], ['neu', 'Neu', (l) => l.stufe === 'neu'], ['stern', 'Favoriten', (l) => l.stern], ['hot', 'Heiß', (l) => l.hot], ['ads', 'Mit Facebook-Ads', (l) => !M.zu(l) && l.ads && l.ads.status === 'ja'], ['ohneads', 'Ohne Facebook-Ads', (l) => !M.zu(l) && l.ads && l.ads.status === 'nein'], ['gads', 'Mit Google-Ads', (l) => !M.zu(l) && l.gads && l.gads.status === 'ja'], ['schwach', 'Website mit Schwächen', (l) => !M.zu(l) && l.web && webMaengel(l.pruef).length >= 2], ['antwort', 'Ohne Antwort', null], ['ohneweb', 'Ohne Website', (l) => !M.zu(l) && !l.web], ['mail', 'Mit E-Mail', (l) => !M.zu(l) && l.mail], ['ohne', 'Ohne nächsten Schritt', null], ['lange', 'Lange kein Kontakt', null], ['schlaf', 'Eingeschlafen', null], ['pause', 'Pausiert', (l) => l.pauseBis], ['beendet', 'Beendet', (l) => M.zu(l)], ['sperre', 'Sperrliste', (l) => l.sperre]];
+const SORT = [['prio', 'Wichtigste zuerst'], ['neu', 'Zuletzt hinzugefügt'], ['name', 'Name'], ['wert', 'Höchster Deal-Wert'], ['sterne', 'Beste Bewertung'], ['schwach', 'Schwächste Bewertung'], ['bew', 'Meiste Bewertungen'], ['kontakt', 'Längster ohne Kontakt'], ['termin', 'Nächster Termin']];
+const F = () => (A.filter.k = A.filter.k || { q: '', f: 'alle', s: 'prio', tag: '', quelle: '', branche: '' });
+export function gefiltert() {
+  const f = F(); if (f.q.trim()) return suche(A.L, f.q);
+  let L = f.f === 'antwort' ? ohneAntwort(A.L, A.s.antwortTage) : f.f === 'ohne' ? ohneSchritt(A.L) : f.f === 'lange' ? ohneKontakt(A.L, A.s.kontaktTage) : f.f === 'schlaf' ? ohneKontakt(A.L, A.s.ruheTage) : A.L.filter((FILTER.find((x) => x[0] === f.f) || FILTER[0])[2]);
+  if (f.tag) L = L.filter((l) => l.tags.includes(f.tag)); if (f.quelle) L = L.filter((l) => l.quelle === f.quelle); if (f.branche) L = L.filter((l) => l.branche === f.branche);
+  const s = { prio: M.nachPrio, neu: (a, b) => b.neuSeit - a.neuSeit, name: (a, b) => a.name.localeCompare(b.name, 'de'), wert: (a, b) => b.wert - a.wert, sterne: (a, b) => b.sterne - a.sterne || b.bewertungen - a.bewertungen, schwach: (a, b) => (a.sterne || 9) - (b.sterne || 9), bew: (a, b) => b.bewertungen - a.bewertungen, kontakt: (a, b) => a.letzterKontakt - b.letzterKontakt, termin: (a, b) => (a.termin || 9e15) - (b.termin || 9e15) }[f.s] || M.nachPrio;
+  return [...L].sort(s);
+}
+const trefferHtml = () => {
+  const f = F(), L = gefiltert(), D = f.q ? [] : dubletten(A.L).filter((d) => !d.every((l) => M.meta(A.S, l.id, 'keinDoppel')));
+  A.reihenfolge = L.map((l) => l.id);
+  if (!L.length) { const v = f.q ? aehnlich(A.L, f.q) : []; return v.length ? `<section class="card karten"><div class="kopf"><h2>Meintest du …</h2></div>${v.map((l) => leadZeile(l)).join('')}</section>` : `<section class="card">${leerText(f.q ? `Nichts gefunden für „${esc(f.q)}“.` : A.L.length ? 'In diesem Filter ist niemand.' : 'Noch keine Kunden. Unter „Scrapen“ findest du Firmen, oder leg selbst eine an.')}</section>`; }
+  const n = A.mehr || 60, gew = [...A.wahl].filter((i) => A.je[i]).length;
+  return `${D.length ? `<details class="card" id="dub"><summary><span>${mehrz(D.length, 'möglicher doppelter Kunde', 'mögliche doppelte Kunden')}</span>${I('chevron-down', 18)}</summary><div class="inh">${D.map((d) => `<div class="row sp wrap" style="padding:8px 0">${d.map(kundeLink).join('<span class="mu">und</span>')}${knopf('Ist nicht doppelt', 'keinDoppel', { art: 'k', d: { ids: d.map((l) => l.id).join(',') } })}</div>`).join('')}</div></details>` : ''}
+  ${gew ? `<div class="banner i"><span>${gew} ausgewählt</span><span class="row wrap g8">${knopf('Anrufen', 'wahlLauf', { icon: 'play', art: 'k' })}${knopf('Als Liste speichern', 'wahlListe', { art: 'k' })}${knopf('Etikett', 'wahlTag', { art: 'k' })}${knopf('Anschreiben', 'wahlSchreiben', { icon: 'send', art: 'k' })}${knopf('Sequenz', 'wahlSeq', { art: 'k' })}${knopf('Mehr', 'wahlMehr', { icon: 'ellipsis', art: 'k' })}${knopf('Löschen', 'wahlLoeschen', { icon: 'trash-2', art: 'k' })}${knopf('Auswahl aufheben', 'wahlWeg', { art: 'k' })}</span></div>` : ''}
+  <div class="row sp wrap"><span class="mu sm">${mehrz(L.length, 'Kunde', 'Kunden')}</span><button class="link sm" data-a="wahlAlle">Alle ${L.length} auswählen</button></div><section class="card karten">${L.slice(0, n).map((l) => leadZeile(l, { haken: true, ampel: true, score: true, zusatz: f.s === 'neu' && l.neuSeit ? `<div class="mu sm">Dazu seit ${fmt.dj(l.neuSeit)}</div>` : '' })).join('')}</section>${L.length > n ? `<div class="row" style="justify-content:center">${knopf(`${L.length - n} weitere zeigen`, 'mehr')}</div>` : ''}`;
+};
+seiten.kunden = { titel: () => 'Kunden', html(teil) {
+  const f = F(), an = Object.values(A.S.ansichten).filter((x) => !x.x);
+  return `<div class="seite">${kopf('Kunden', '', `<div class="search">${I('search', 18)}<input id="kq" type="search" placeholder="${handy() ? 'Suchen' : 'Firma, Nummer, Ort oder E-Mail'}" value="${esc(f.q)}" data-i="suche" aria-label="Kunden suchen"${teil === 'suche' ? ' autofocus' : ''}></div><label class="btn nurmac" style="cursor:pointer">${I('upload', 18)}CSV einlesen<input type="file" class="sr" accept=".csv,.txt,.tsv,text/csv" data-c="csvEin"></label>${knopf('Neuer Kunde', 'kundeNeu', { icon: 'plus' })}`)}
+  ${laufKasten()}
+  <div class="chips roll">${FILTER.map(([k, t]) => [k, t]).filter(([k]) => ['alle', 'dran', 'neu', 'ads', 'ohneads', 'ohne', 'stern'].includes(k) || k === f.f).map(([k, t]) => chip(t, 'filter', f.f === k && !f.q, { f: k })).join('')}${knopf(f.tag || f.quelle || f.branche || f.s !== 'prio' ? 'Mehr Filter (aktiv)' : 'Mehr Filter', 'mehrFilter', { icon: 'sliders-horizontal', art: 'k' })}${an.map((x) => chip(x.name, 'ansicht', false, { id: x.id })).join('')}</div>
+  <div id="treffer" class="col g14">${trefferHtml()}</div></div>`;
+}, danach(teil) { if (teil === 'suche') { const e = $('#kq'); if (e && document.activeElement !== e) e.focus(); } } };
+let st = 0;
+tippen.suche = (v) => { F().q = v; clearTimeout(st); st = setTimeout(() => { const e = $('#treffer'); if (e) e.innerHTML = trefferHtml(); }, 90); };
+tippen.suchStart = (v) => { F().q = v; geh('kunden', 'suche'); };
+akt.filter = (d) => { Object.assign(F(), { f: d.f, q: '' }); A.mehr = 0; if (A.seite !== 'kunden') geh('kunden'); else zeichne(); };
+akt.mehr = () => { A.mehr = (A.mehr || 60) + 100; zeichne(); };
+akt.mehrFilter = () => { const f = F(), tags = [...new Set(A.L.flatMap((l) => l.tags))].sort(), qu = [...new Set(A.L.map((l) => l.quelle).filter(Boolean))].sort(), br = [...new Set(A.L.map((l) => l.branche).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de')); dialog({ titel: 'Filter und Sortierung', html: `${wahl('f-f', 'Filter', FILTER.map(([k, t]) => [k, t]), f.f)}${wahl('f-s', 'Sortierung', SORT, f.s)}${tags.length ? wahl('f-t', 'Etikett', [['', 'Alle'], ...tags], f.tag) : ''}${br.length ? wahl('f-b', 'Branche', [['', 'Alle'], ...br], f.branche) : ''}${qu.length ? wahl('f-q', 'Quelle', [['', 'Alle'], ...qu], f.quelle) : ''}${feld('f-n', 'Als Ansicht speichern (freiwillig)', '', { ph: 'Name der Ansicht' })}${Object.values(A.S.ansichten).filter((x) => !x.x).map((x) => `<div class="row sp"><span>${esc(x.name)}</span>${knopf('Löschen', 'ansichtWeg', { art: 'k', d: { id: x.id } })}</div>`).join('')}`, fuss: knopf('Zurücksetzen', 'filterNull') + knopf('Anwenden', 'filterAn', { art: 'f' }) }); };
+const v = (id) => ($(id) ? $(id).value : '');
+akt.filterAn = () => { const n = v('#f-n').trim(); Object.assign(F(), { f: v('#f-f'), s: v('#f-s'), tag: v('#f-t'), quelle: v('#f-q'), branche: v('#f-b'), q: '' }); schliessen(); if (n) { const { q, ...f } = F(); tu(() => setze('ansichten', { id: M.neueId(), name: n, f }), `Ansicht „${n}“ gespeichert`); } else zeichne(); };
+akt.filterNull = () => { A.filter.k = null; schliessen(); zeichne(); };
+akt.ansicht = (d) => { A.filter.k = { q: '', ...A.S.ansichten[d.id].f }; if (A.seite !== 'kunden') geh('kunden'); else zeichne(); };
+akt.ansichtWeg = (d) => { schliessen(); tu(() => weg('ansichten', d.id), 'Ansicht gelöscht'); };
+akt.keinDoppel = (d) => tu(() => d.ids.split(',').forEach((i) => setzeMeta(i, 'keinDoppel', 1)), 'Gemerkt');
+wechsel.waehle = (an, d) => { an ? A.wahl.add(d.id) : A.wahl.delete(d.id); zeichne(); };
+const gewaehlt = () => [...A.wahl].filter((i) => A.je[i]);
+akt.wahlWeg = () => { A.wahl.clear(); zeichne(); };
+akt.wahlLauf = () => { const i = gewaehlt().filter((x) => A.je[x].tel); if (!i.length) return toast('Von den ausgewählten Kunden hat keiner eine Nummer.'); A.wahl.clear(); laufStart(i, 'Auswahl'); };
+akt.wahlListe = () => dialog({ titel: 'Als Liste speichern', html: feld('l-n', 'Name der Liste', '', { ph: 'Zum Beispiel: Freitag anrufen' }), fuss: knopf('Speichern', 'listeSpeichern', { art: 'f' }) });
+akt.listeSpeichern = () => { const n = v('#l-n').trim(); if (!n) throw new Error('Gib der Liste einen Namen.'); const ids = gewaehlt(); A.wahl.clear(); schliessen(); tu(() => setze('listen', { id: M.neueId(), name: n, ids }), `Liste „${n}“ gespeichert`); };
+akt.wahlTag = () => dialog({ titel: 'Etikett vergeben', html: feld('l-t', 'Etikett', ''), fuss: knopf('Vergeben', 'tagAlle', { art: 'f' }) });
+akt.tagAlle = () => { const t = v('#l-t').trim(); if (!t) throw new Error('Schreib ein Etikett.'); const ids = gewaehlt(); A.wahl.clear(); schliessen(); tu(() => ids.forEach((i) => setzeMeta(i, 'tags', [...new Set([...A.je[i].tags, t])])), `Etikett „${t}“ vergeben`); };
+akt.wahlAlle = () => { for (const l of gefiltert()) A.wahl.add(l.id); zeichne(); };
+akt.wahlSchreiben = () => { A.filter.a = { ...(A.filter.a || {}), kreis: 'auswahl', ids: gewaehlt(), st: 'offen' }; A.wahl.clear(); geh('anschreiben'); };
+akt.wahlSeq = () => seqDialog(gewaehlt());
+akt.wahlLoeschen = async () => { const ids = gewaehlt(); if (!ids.length || !(await frage(`${mehrz(ids.length, 'Kunden', 'Kunden')} löschen?`, 'Notizen und Verlauf dieser Kunden verschwinden mit. Direkt danach geht es noch rückgängig.', 'Löschen', { rot: true }))) return; A.wahl.clear(); tu(() => kundenLoeschen(ids), mehrz(ids.length, 'Kunde gelöscht', 'Kunden gelöscht')); };
+/* Mehrere auf einmal: Stufe, Pause, Sperrliste, Prüfen, Datei */
+const fuerAlle = (fn, m) => { const ids = gewaehlt(); if (!ids.length) return toast('Es ist niemand ausgewählt.'); A.wahl.clear(); schliessen(); tu(() => ids.forEach(fn), `${mehrz(ids.length, 'Kunde', 'Kunden')}: ${m}`); };
+akt.wahlMehr = () => { const n = gewaehlt().length, z = (t, h) => `<div><h3 style="margin-bottom:8px">${t}</h3><div class="chips">${h}</div></div>`; dialog({ titel: `${mehrz(n, 'Kunde', 'Kunden')} ausgewählt`, html: `<div class="col g18">${z('Stufe setzen', M.STUFEN.map(([s, t]) => chip(t, 'wStufe', false, { s })).join(''))}${z('Pausieren', [[7, '1 Woche'], [14, '2 Wochen'], [30, '1 Monat'], [90, '3 Monate']].map(([t, x]) => chip(x, 'wPause', false, { t })).join('') + chip('Pause beenden', 'wPause', false, { t: 0 }))}${handy() ? '' : z('Prüfen', [['web', 'Websites'], ['ads', 'Facebook-Ads'], ['gads', 'Google-Ads']].map(([w, t]) => chip(t, 'wPruefen', false, { w })).join(''))}${z('Weiteres', chip('Auf die Sperrliste', 'wSperre', false) + chip('Als CSV laden', 'wCsv', false))}</div>` }); };
+akt.wStufe = (d) => fuerAlle((i) => { if (A.je[i].stufe !== d.s) neuerEintrag(i, { typ: 'status', stufe: d.s }); }, M.stufeName(d.s));
+akt.wPause = (d) => fuerAlle((i) => setzeMeta(i, 'pause', +d.t ? Date.now() + d.t * 864e5 : null), +d.t ? 'pausiert' : 'Pause beendet');
+akt.wPruefen = (d) => { const ids = gewaehlt(); A.wahl.clear(); schliessen(); zeichne(); return pruefen(ids, d.w); };
+akt.wSperre = async () => { const ids = gewaehlt(); if (await frage(`${mehrz(ids.length, 'Kunden', 'Kunden')} sperren?`, 'Anrufe und Nachrichten sind dann gesperrt, und der Scraper übernimmt diese Firmen nicht noch einmal.', 'Sperren')) fuerAlle((i) => setzeMeta(i, 'sperre', Date.now()), 'auf der Sperrliste'); };
+akt.wCsv = () => csvLaden(gewaehlt().map((i) => A.je[i]));
+export const nachbar = (id, n) => { const R = A.reihenfolge && A.reihenfolge.includes(id) ? A.reihenfolge : A.L.filter((l) => !M.zu(l)).sort(M.nachPrio).map((l) => l.id); const i = R.indexOf(id); return { i, n: R.length, id: R[i + n] }; };

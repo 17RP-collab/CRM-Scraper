@@ -1,0 +1,18 @@
+/* Seite „Ads“: Wer im CRM schaltet gerade Anzeigen, bei Facebook oder Google? */
+import * as M from '../kern/modell.js';
+import { A, esc, knopf, chip, kopf, balken, leerText, seiten, akt, zeichne, kundeLink, geldzeile, adsTag, mehrz, handy, zeitText } from './app.js';
+import { pruefen, scStopp, fensterZeigen } from '../scraper.js';
+import { adsHtml, gadsHtml } from './s-kunde.js';
+import { adsDomain } from '../kern/check.js';
+const von = () => A.filter.adsVon || 'ads', NAME = { ads: 'Facebook', gads: 'Google' };
+seiten.ads = { titel: () => 'Ads', html() {
+  const w = von(), a = (l) => l[w], ST = { mit: (l) => a(l) && a(l).status === 'ja', ohne: (l) => a(l) && a(l).status === 'nein', offen: (l) => !a(l) || a(l).status === 'fehler' }, f = A.filter.ads || 'mit', B = A.L.filter((l) => l.firma && !(l.sperre || l.stufe === 'kein') && (w === 'ads' || adsDomain(l.web))), L = B.filter(ST[f]).sort((x, y) => ((a(y) || {}).n || 0) - ((a(x) || {}).n || 0) || M.nachPrio(x, y)), o = B.filter(ST.offen), x = A.adsLauf;
+  return `<div class="seite">${kopf('Ads', w === 'ads' ? 'Welche Firmen aus deinem CRM gerade Anzeigen auf Facebook und Instagram schalten.' : 'Welche Firmen aus deinem CRM gerade bei Google werben. Gesucht wird nach ihrer Website.', !x && o.length && !handy() ? knopf(`${mehrz(o.length, 'Firma', 'Firmen')} prüfen`, 'pruefen', { icon: 'refresh-cw', art: 'f', d: { ids: o.map((l) => l.id).join(','), art: w } }) : '')}
+  <div class="chips">${['ads', 'gads'].map((k) => chip(NAME[k], 'adsVon', w === k, { v: k })).join('')}</div>${laufKasten()}
+  <div class="chips roll">${[['mit', 'Mit Ads'], ['ohne', 'Ohne Ads'], ['offen', 'Noch nicht geprüft']].map(([k, t]) => chip(t, 'adsF', f === k, { f: k }, B.filter(ST[k]).length)).join('')}</div>
+  <section class="card karten">${L.length ? L.slice(0, 80).map((l) => `<div class="li" style="align-items:start"><div class="col g8"><div class="row wrap g8">${kundeLink(l)}${adsTag(a(l))}</div><div class="mu sm">${esc(geldzeile(l))}${a(l) ? `, geprüft ${esc(zeitText(a(l).ts))}` : ''}</div>${f === 'mit' ? `<details id="ad-${esc(l.id)}"><summary class="link">Anzeigen ansehen</summary>${w === 'ads' ? adsHtml(l) : gadsHtml(l)}</details>` : ''}</div><div class="row knoepfe">${f !== 'mit' && !handy() ? knopf('Prüfen', 'pruefen', { d: { ids: l.id, art: w } }) : ''}${l.mail && !M.zu(l) && a(l) && a(l).status !== 'fehler' ? knopf('Anschreiben', 'mail', { icon: 'mail', d: { id: l.id, ...(w === 'ads' ? { v: a(l).status === 'ja' ? 'erst_ads' : 'erst_ohneads' } : {}) } }) : ''}</div></div>`).join('') : leerText(f === 'offen' ? 'Alle Firmen sind geprüft.' : 'Hier ist gerade niemand.')}</section>${L.length > 80 ? `<p class="mu">Es werden die ersten 80 von ${L.length} gezeigt.</p>` : ''}</div>`;
+} };
+/* Fortschritt einer Prüfung, auch auf der Kundenseite */
+export const laufKasten = () => { const x = A.adsLauf; return x ? `<section class="card pad col g14">${x.hindernis ? `<div class="banner"><span>Die Seite wartet auf dich. Schau in das Scraper-Fenster.</span>${knopf('Fenster zeigen', 'adsFenster', { art: 'k' })}</div>` : ''}<div class="row sp"><b>${{ ads: 'Facebook-Ads', gads: 'Google-Ads', web: 'Websites' }[x.art]}: ${x.i} von ${x.n} geprüft</b>${knopf('Anhalten', 'adsHalt', { icon: 'pause', art: 'k' })}</div>${balken((x.i / x.n) * 100)}</section>` : ''; };
+akt.adsVon = (d) => { A.filter.adsVon = d.v; zeichne(); }; akt.pruefen = (d) => pruefen(String(d.ids).split(','), d.art); akt.adsPruefen = (d) => pruefen(String(d.ids).split(','), 'ads');
+akt.adsF = (d) => { A.filter.ads = d.f; zeichne(); }; akt.adsHalt = () => { scStopp(); zeichne(); }; akt.adsFenster = fensterZeigen;

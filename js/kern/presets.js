@@ -1,0 +1,25 @@
+/* Branchen-Vorschläge: Was bietest du an, und welche Firmen brauchen das? Alles nur ein Start, gesucht wird mit jedem Begriff. */
+const Z = { hand: ['Handwerk', 'Elektriker, Sanitär, Dachdecker, Maler, Tischler'], gastro: ['Gastronomie', 'Restaurant, Café, Bar, Catering'], schoen: ['Schönheit', 'Friseur, Kosmetikstudio, Nagelstudio, Barbershop'], gesund: ['Gesundheit', 'Zahnarzt, Physiotherapie, Heilpraktiker, Apotheke'], fit: ['Fitness', 'Fitnessstudio, Yogastudio, Personal Trainer, Tanzschule'], auto: ['Auto', 'Autohaus, Autowerkstatt, Reifenservice, Fahrschule'], immo: ['Immobilien', 'Immobilienmakler, Hausverwaltung, Bauträger, Architekt'], hotel: ['Hotels', 'Hotel, Pension, Ferienwohnung'], hoch: ['Hochzeit', 'Hochzeitslocation, Brautmode, Hochzeitsplaner, Florist'], recht: ['Beratung', 'Steuerberater, Rechtsanwalt, Unternehmensberatung'], laden: ['Einzelhandel', 'Modegeschäft, Möbelhaus, Juwelier, Fahrradladen'], indu: ['Industrie', 'Maschinenbau, Metallbau, Logistik, Großhandel'], buero: ['Büros', 'Unternehmensberatung, IT-Dienstleister, Werbeagentur, Coworking'], kinder: ['Kinder', 'Kindergarten, Nachhilfe, Musikschule'], tier: ['Tiere', 'Tierarzt, Hundeschule, Hundesalon'] };
+export const ZIELE = Object.fromEntries(Object.entries(Z).map(([k, [name, q]]) => [k, { name, q }]));
+/* Schlüssel, Name, Angebot für die Vorlagen, passende Zielgruppen, Satz für die Mail, womit der Bedarf auffällt */
+const B = [
+  ['foto', 'Fotografie', 'professionelle Fotos für Website und Social Media', ['gastro', 'hoch', 'immo', 'hotel', 'schoen'], 'Gute Bilder sind oft das Erste, was neue Kunden von einem Betrieb sehen. Ich fotografiere Räume, Team und Arbeit an einem Vormittag.'],
+  ['video', 'Video', 'kurze Videos für Website, Anzeigen und Social Media', ['immo', 'auto', 'fit', 'hotel', 'indu'], 'Ein kurzes Video zeigt in 30 Sekunden, wofür Ihr Betrieb steht. Dreh und Schnitt übernehme ich komplett.'],
+  ['web', 'Webdesign', 'moderne Websites, die auf dem Handy funktionieren', ['hand', 'gastro', 'gesund', 'schoen', 'recht'], 'Die meisten Kunden suchen heute mit dem Handy. Ich baue Ihnen eine schnelle Seite, die Sie selbst pflegen können.'],
+  ['ads', 'Online-Werbung', 'Anzeigen auf Google, Facebook und Instagram', ['fit', 'auto', 'immo', 'hand', 'schoen'], 'Ich schalte Anzeigen, die Anfragen aus Ihrer Umgebung bringen, und zeige Ihnen jeden Monat, was sie gebracht haben.'],
+  ['social', 'Social Media', 'Betreuung für Instagram und Facebook', ['gastro', 'schoen', 'fit', 'laden', 'hotel'], 'Ich plane und schreibe Ihre Beiträge, damit Ihr Profil lebt, ohne dass Sie sich darum kümmern müssen.'],
+  ['bew', 'Bewertungs-Service', 'mehr echte Google-Bewertungen von zufriedenen Kunden', ['gesund', 'hand', 'auto', 'gastro', 'hotel'], 'Viele zufriedene Kunden schreiben nichts, weil sie niemand fragt. Ich richte Ihnen einen einfachen Weg ein, der das ändert.'],
+  ['druck', 'Druck und Werbetechnik', 'Schilder, Fahrzeugbeschriftung und Drucksachen', ['hand', 'auto', 'laden', 'gastro', 'immo'], 'Vom Firmenwagen bis zum Schaufenster: Entwurf, Druck und Montage kommen bei mir aus einer Hand.'],
+  ['rein', 'Reinigung', 'Gebäude- und Büroreinigung', ['buero', 'gesund', 'fit', 'recht', 'kinder'], 'Ich übernehme die Reinigung zuverlässig nach Ihren Zeiten, mit festen Ansprechpartnern und klarem Preis.'],
+  ['it', 'IT-Service', 'IT-Betreuung für kleine Firmen', ['gesund', 'recht', 'hand', 'immo', 'indu'], 'Ich kümmere mich um Rechner, Netzwerk und Datensicherung, damit Sie sich auf Ihre Arbeit konzentrieren können.'],
+  ['solar', 'Energie und Solar', 'Solaranlagen für Gewerbedächer', ['indu', 'auto', 'hotel', 'laden', 'hand'], 'Auf vielen Gewerbedächern lohnt sich eine Anlage. Ich rechne Ihnen vorab aus, was bei Ihnen möglich ist.'],
+  ['personal', 'Personal', 'passende Mitarbeiter für offene Stellen', ['hand', 'gastro', 'gesund', 'indu', 'hotel'], 'Gute Leute zu finden dauert. Ich stelle Ihnen nur Bewerber vor, die wirklich passen.'],
+  ['kasse', 'Kassen und Zahlung', 'Kassensysteme und Kartenzahlung', ['gastro', 'laden', 'schoen', 'hotel', 'tier'], 'Ich richte Kasse und Kartenzahlung ein und bin danach erreichbar, wenn etwas klemmt.'],
+];
+export const BERUFE = B.map(([id, name, angebot, ziele, satz]) => ({ id, name, angebot, ziele, satz }));
+export const beruf = (id) => BERUFE.find((b) => b.id === id) || null;
+/* Zwei fertige Vorlagen je Branche. Sie landen als eigene Vorlagen im CRM und lassen sich frei ändern. */
+export const berufVorlagen = (b) => [
+  { id: `p_${b.id}_mail`, art: 'mail', anlass: 'Erstkontakt', name: `${b.name}: Erste Mail`, betreff: 'Idee für {firma}', text: `{anrede},\n\nich bin auf {firma} aufmerksam geworden und biete ${b.angebot}.\n\n${b.satz}\n\nHaben Sie diese oder nächste Woche 10 Minuten für ein kurzes Gespräch?{buchungssatz}\n\nViele Grüße\n{absender}\n\n{abmeldesatz}`, eigen: true, fav: true },
+  { id: `p_${b.id}_wa`, art: 'wa', anlass: 'Erstkontakt', name: `${b.name}: Erste WhatsApp`, betreff: '', text: `{anrede_kurz}, hier ist {ich}. Ich biete ${b.angebot} und habe eine Idee für {firma}. Darf ich Ihnen kurz mehr dazu schicken?`, eigen: true, fav: true },
+];

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob: data: https://tile.openstreetmap.org; connect-src 'self' https://www.googleapis.com https://gmail.googleapis.com https://nominatim.openstreetmap.org; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<meta name="lead-cockpit-crm" content="1">
+<meta name="theme-color" content="#ffffff">
+<title>CRM Scraper</title>
+<meta name="application-name" content="CRM Scraper">
+<meta name="apple-mobile-web-app-title" content="CRM Scraper">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="js/lib/leaflet/leaflet.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="app" hidden><aside class="side" aria-label="Bereiche"></aside><main tabindex="-1"></main><nav class="tabs" aria-label="Bereiche"></nav></div>
+<div id="sperre" class="sperre" hidden></div>
+<dialog id="dlg"></dialog>
+<div id="toast" popover="manual" role="status"></div>
+<div id="druck"></div>
+<noscript>Der CRM Scraper braucht JavaScript.</noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
