@@ -31,7 +31,10 @@ export function sichern(S, welche) {
 /* einfache Werte, zum Beispiel der gewählte Ordner für die Sicherung */
 export const kv = { get: (k) => lies('kv', 'w:' + k), set: (k, v) => (v == null ? schreibe('kv', [], ['w:' + k]) : schreibe('kv', [['w:' + k, v]])) };
 /* geheime Werte wie der Abgleich-Schlüssel, ebenfalls verschlüsselt */
-export const geheim = { get: async (k) => { const p = await lies('kv', 'g:' + k); return p ? aufJson(key, p) : null; }, set: async (k, v) => (v == null ? schreibe('kv', [], ['g:' + k]) : schreibe('kv', [['g:' + k, await zuJson(key, v)]])) };
+export const geheim = { get: async (k) => { const p = await lies('kv', 'g:' + k); return p ? aufJson(key, p) : null; }, set: async (k, v) => (v == null ? schreibe('kv', [], ['g:' + k]) : schreibe('kv', [['g:' + k, await zuJson(key, v)]])),
+  /* mehrere Werte in einem Schritt: entweder alle oder keiner */
+  setzeAlle: async (o) => { const P = [], w = []; for (const [k, v] of Object.entries(o)) if (v == null) w.push('g:' + k); else P.push(['g:' + k, await zuJson(key, v)]); return schreibe('kv', P, w); },
+  beiseite: async (k) => { const p = await lies('kv', 'g:' + k); if (p) await schreibe('kv', [['g:' + k + '-alt', p]], ['g:' + k]); } };
 export async function dokDazu(k, datei, id = Date.now().toString(36) + '-' + crypto.randomUUID().slice(0, 8)) { const inhalt = await zu(key, new Uint8Array(await datei.arrayBuffer())), kopf = await zuJson(key, { name: datei.name, typ: datei.type, groesse: datei.size }); await schreibe('dok', [[null, { id, k, ts: Date.now(), kopf, inhalt }]]); return id; }
 export async function doks(k) { const a = await auftrag((await oeffne()).transaction('dok').objectStore('dok').index('k').getAll(k)); return Promise.all(a.map(async (d) => ({ id: d.id, ts: d.ts, ...(await aufJson(key, d.kopf)) }))); }
 export async function dokLesen(id) { const d = await lies('dok', id); if (!d) return null; const h = await aufJson(key, d.kopf); return new File([await auf(key, d.inhalt)], h.name, { type: h.typ }); }

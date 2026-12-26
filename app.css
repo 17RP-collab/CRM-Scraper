@@ -85,3 +85,4 @@ main{padding:calc(14px + env(safe-area-inset-top)) 16px 20px}main>.seite{gap:13p
 .tab .tag.tipp{min-height:0}.knopfname{background:none;border:0;padding:0;text-align:left;font-size:1rem}
 @media(max-width:1080px){.scoben{grid-template-columns:minmax(0,1fr)}}
 .ortknopf{padding-top:27px}@media(max-width:560px){.ortzeile{flex-wrap:wrap}.ortzeile .f1{flex-basis:100%}.ortknopf{padding-top:0}}
+.kamera{width:100%;max-height:60vh;border-radius:12px;background:#000;object-fit:cover}.schritte{margin:0;padding-left:22px;display:grid;gap:6px}

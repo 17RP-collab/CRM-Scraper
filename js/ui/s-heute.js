@@ -1,3 +1,4 @@
+import { istHandy } from './s-koppeln.js';
 import * as M from '../kern/modell.js';
 import * as St from '../kern/statistik.js';
 import { TIPPS } from '../kern/texte.js';
@@ -42,7 +43,7 @@ function tagesListe() {
 export const willkommen = () => `<div class="drei">
   <section class="card pad col g14"><h2>Firmen finden</h2><p>Such eine Branche und einen Ort. Das Add-on liest die Firmen aus Google Maps, mit Telefon, Website, E-Mail, Sternen und Bewertungen.</p>${handy() ? '<p class="mu">Das Scrapen läuft am Mac in Chrome. Die Kunden kommen über den Abgleich auf das Handy.</p>' : `<p class="${A.addon ? 'gut' : 'mu'}">${A.addon ? 'Das Add-on ist verbunden.' : 'Das Add-on ist in diesem Browser noch nicht verbunden.'}</p>${knopf('Scrapen', 'geh', { icon: 'search', art: 'f', d: { s: 'scrapen' } })}`}</section>
   <section class="card pad col g14"><h2>Kunden selbst anlegen</h2><p>Trag eine Firma von Hand ein, zum Beispiel nach einem Gespräch oder einer Empfehlung.</p>${knopf('Neuer Kunde', 'kundeNeu', { icon: 'plus' })}</section>
-  ${INNEN ? '' : `<section class="card pad col g14"><h2>Mit dem anderen Gerät koppeln</h2><p>Öffne am Mac Einstellungen, dann Abgleich, und scanne dort den Code mit der Handy-Kamera.</p>${knopf('Code eingeben', 'koppelnDialog', { icon: 'smartphone' })}</section>`}
+  ${INNEN ? '' : `<section class="card pad col g14"${istHandy() ? ' style="order:-1"' : ''}>${istHandy() ? `<h2>Mit dem Computer verbinden</h2><p>Klicke am Computer auf „Handy verbinden“ und scanne hier den Code.</p>${knopf('QR-Code scannen', 'koppelnScan', { icon: 'qr-code', art: 'f' })}` : `<h2>Handy verbinden</h2><p>Scanne einen QR-Code mit dem Handy, dann gleichen sich beide Geräte von selbst ab.</p>${knopf('Handy verbinden', 'handyVerbinden', { icon: 'smartphone' })}`}</section>`}
   <section class="card pad col g14"><h2>Erst mal ausprobieren</h2><p>Der Übungsmodus zeigt erfundene Firmen. Nichts davon wird gespeichert.</p>${knopf('Übungsmodus starten', 'uebungAn', { icon: 'play', art: A.addon ? '' : 'f' })}</section></div>`;
 akt.heuteFertig = () => {
   const h = St.heute(A.S), offen = M.anrufListe(A.L).length, rr = A.L.filter((l) => l.rueckruf && tagDiff(l.rueckruf) <= 0).length, te = A.L.filter((l) => l.triage.a === 'ergebnis').length, m = A.L.filter((l) => l.termin && tagDiff(l.termin) === 1), au = M.offeneAufgaben(A.S).filter((a) => a.am && tagDiff(a.am) <= 0).length, w = St.wochenziel(A.S, A.s.zielWoche);

@@ -10,11 +10,11 @@ const fehlt = (k) => WAS.some((x) => k[x] && !bereit(x)), heim = () => location.
 const token = () => { try { const t = JSON.parse(sessionStorage.getItem('lcc.token')); return t && t.bis > Date.now() + 6e4 ? t : null; } catch { return null; } };
 export const bereit = (was) => { const t = token(); return !!(t && (!was || t.scope.split(' ').some((x) => x.endsWith('/' + (RECHT[was] || RECHT.drive))))); };
 export const noetig = () => { const k = konf(); return !!k.id && fehlt(k); };
-export function anmelden(still) {
+export function anmelden(still, wahl) {
   const k = konf(), state = b64(zufall(16)), scope = WAS.filter((x) => k[x]).map((x) => 'https://www.googleapis.com/auth/' + RECHT[x]).join(' ');
   if (!k.id || !scope) return false;
   sessionStorage.setItem('lcc.state', state); if (still) sessionStorage.setItem('lcc.still', String(Date.now()));
-  const q = new URLSearchParams({ client_id: k.id, redirect_uri: heim(), response_type: 'token', scope, state, include_granted_scopes: 'true' }); if (still) q.set('prompt', 'none'); if (lokal.get('gHinweis') && (still || noetig())) q.set('login_hint', lokal.get('gHinweis'));
+  const q = new URLSearchParams({ client_id: k.id, redirect_uri: heim(), response_type: 'token', scope, state, include_granted_scopes: 'true' }); if (still) q.set('prompt', 'none'); else if (wahl) q.set('prompt', 'select_account'); if (lokal.get('gHinweis') && (still || noetig())) q.set('login_hint', lokal.get('gHinweis'));
   location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + q); return true;
 }
 /* Welches Google-Konto? Ohne diesen Hinweis fragt Google bei mehreren Konten auf dem Handy jedes Mal nach. Bleibt auf dem Gerät. */

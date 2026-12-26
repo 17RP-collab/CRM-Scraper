@@ -11,7 +11,7 @@ import { telSchoen, MAILART } from '../kern/kontakt.js';
 import { ugcScore } from '../kern/ugc.js';
 import { csv } from '../kern/datei.js';
 import { tagKey, sprache } from '../kern/zeit.js';
-import { scEin, starten, weiter, scStopp, plan, alle, offenes, uebernehmen, fensterZeigen, erlauben, adsJetzt, adsFort, mitten, restZeit, wert } from '../scraper.js';
+import { scEin, starten, weiter, scStopp, plan, alle, offenes, uebernehmen, fensterZeigen, erlauben, adsJetzt, adsFort, mitten, restZeit, wert, trefferDa, verwerfen } from '../scraper.js';
 import { A, $, esc, I, knopf, chip, feld, wahl, schalter, kopf, balken, leerText, seiten, akt, wechsel, tippen, formular, haken, zeichne, dialog, frage, toast, laden, handy, setze, setzeEinst, tu, geh, schliessen, mehrz, teamTag, sterneHtml, adsTag, zeitText } from './app.js';
 import { karteIn, umkreis, treffer as punkteZeigen } from './karte.js';
 import { adsHtml, gadsHtml, webHtml, profilHtml } from './s-kunde.js';
@@ -125,7 +125,7 @@ akt.scRadius = (d) => { E().radius = radiusOk(d.r); zeichne(); }; wechsel.scRadi
 akt.scOrt = async () => { await ortFinden(); zeichne(); };
 async function los(frisch) {
   const e = E(); if (!begriffe(e.begriffe).length) { $('#sc-b').focus(); throw new Error('Gib eine Branche oder ein Stichwort ein.'); } if (!A.uebung && (handy() || !A.addon)) throw new Error('Dafür brauchst du das Add-on in Chrome am Mac.');
-  await ortFinden(); const alt = alle().filter((t) => !index()(t)).length; if (alt && !(await frage('Neue Suche starten?', `${mehrz(alt, 'Treffer', 'Treffer')} der letzten Suche ${alt === 1 ? 'ist' : 'sind'} noch nicht im CRM und ${alt === 1 ? 'verschwindet' : 'verschwinden'} dann.`, 'Neu suchen'))) return;
+  if (!A.uebung) await trefferDa(); await ortFinden(); const alt = alle().filter((t) => !index()(t)).length; if (alt && !(await frage('Neue Suche starten?', `${mehrz(alt, 'Treffer', 'Treffer')} der letzten Suche ${alt === 1 ? 'ist' : 'sind'} noch nicht im CRM und ${alt === 1 ? 'verschwindet' : 'verschwinden'} dann.`, 'Neu suchen'))) return;
   A.scf = { ...FILTER0, frisch: frisch === 'neu' ? 'neu' : '', sort: ['ugc', 'video'].includes(A.s.beruf) ? 'ugc' : FILTER0.sort }; A.scm = 0; A.scauf = new Set(); starten(e); zeichne();
 }
 akt.scFenster = fensterZeigen; akt.scErlauben = erlauben; akt.scHalt = () => scStopp(); akt.scWeiter = (d) => weiter(d.w); akt.scAdsJetzt = () => adsJetzt(); akt.scAdsWahl = () => adsJetzt(sichtbar().filter((t) => W().has(t.id)).map((t) => t.id)); akt.scAdsEiner = (d) => { schliessen(); adsJetzt([d.ids]); };
@@ -140,7 +140,7 @@ akt.scAlle = () => { const L = (F().kette === false ? sichtbar() : ketten(sichtb
 akt.scMehr = () => { A.scm = (A.scm || 100) + 200; teile(); };
 akt.scImport = () => { const ids = sichtbar().filter((t) => W().has(t.id)).map((t) => t.id); if (!ids.length) return toast('Wähl zuerst Firmen aus.'); uebernehmen(ids); W().clear(); teile(); };
 akt.scTeam = () => { const L = sichtbar().filter((t) => W().has(t.id)), s = L.filter((t) => schon()(t)).length, ids = L.filter((t) => !schon()(t)).map((t) => t.id); if (!ids.length) return toast('Diese Firmen hat dein Partner schon kontaktiert.'); zuteilDialog(ids.length, s, () => { uebernehmen(ids); const im = index(); W().clear(); return ids.map((i) => (im(A.sc.T[i]) || {}).id).filter(Boolean); }); };
-akt.scWeg = async () => { if (await frage('Treffer verwerfen?', 'Die Liste wird geleert. Übernommene Firmen bleiben im CRM.', 'Verwerfen', { rot: true })) { scStopp(); A.sc = null; W().clear(); const { geheim } = await import('../speicher.js'); if (!A.uebung) await geheim.set('scrape', null); zeichne(); } };
+akt.scWeg = async () => { if (await frage('Treffer verwerfen?', 'Die Liste wird geleert. Übernommene Firmen bleiben im CRM.', 'Verwerfen', { rot: true })) { W().clear(); await verwerfen(); zeichne(); } };
 akt.scCsv = () => { const L = sichtbar(), hat = merkmale(alle()), z = (n) => String(n).replace('.', ','); laden(`Firmen-${tagKey()}.csv`, csv(['Firma', 'Kategorie', 'Straße', 'PLZ', 'Ort', 'Entfernung (km)', 'Telefon', 'E-Mail', 'Website', 'Instagram', 'Online-Shop', 'Verkauft', 'Sterne', 'Google-Bewertungen', 'Facebook-Ads', 'Google-Ads', 'Website-Schwächen', 'Google-Profil', 'Lead-Score', 'UGC-Score', 'TikTok', 'Google Maps'], L.map((t) => [t.name, t.kategorien.join(', '), t.adresse.str, t.adresse.plz, t.adresse.ort, t.km == null ? '' : z(t.km.toFixed(1)), telSchoen(telVon(t)), mailVon(t), t.web, instaLink(instaVon(t)), ((t.www || {}).pruef || {}).shop ? 'ja' : '', warenText((t.www || {}).pruef), t.sterne ? z(t.sterne) : '', t.bewertungen, !t.ads || t.ads.status === 'fehler' ? '' : t.ads.status === 'ja' ? t.ads.n : 0, !t.gads || t.gads.status === 'fehler' ? '' : t.gads.n, webMaengel((t.www || {}).pruef).map((x) => x[1]).join(', '), profilMaengel(t, hat).map((x) => x[1]).join(', '), chance(t).punkte, ugcScore(t).punkte, socialVon(t).tiktok || '', mapsLink(t)])), 'text/csv'); };
 akt.scDetail = (d) => {
   const t = A.sc.T[d.id], l = index()(t), c = chance(t), u = ugcScore(t), w = t.www, ml = mapsLink(t);

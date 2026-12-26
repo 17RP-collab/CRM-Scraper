@@ -11,9 +11,30 @@ export const geraet = () => { let g = lokal.get('geraet'); if (!g) { const handy
 export const schluesselHolen = async () => { const s = await geheim.get('abgleich'); return s ? ausB64(s) : null; };
 export async function schluesselNeu() { const r = zufall(32); await geheim.set('abgleich', b64(r)); return r; }
 export async function koppelCode() { const r = (await schluesselHolen()) || (await schluesselNeu()); return b64(new TextEncoder().encode(JSON.stringify({ s: b64(r), c: G.konf().id }))); }
+const CID = '.apps.googleusercontent.com'; export const idOk = (id) => /^[\w-]+\.apps\.googleusercontent\.com$/.test(id);
+/* Zwei Arten: { s, c } dauerhaft mit dem Schlüssel, { n, e, c } einmal gültig aus „Handy verbinden“ */
+export function codeLesen(code) {
+  try {
+    const t = String(code).trim().replace(/^.*koppeln=/, ''), m = /^2\.([\w-]{16})\.([\w-]{43})\.([\w-]+)$/.exec(t); if (m) return { n: m[1], e: m[2], c: m[3] + CID };
+    const j = JSON.parse(new TextDecoder().decode(ausB64(t))); if (ausB64(j.s).length !== 32 || (j.c && !idOk(String(j.c)))) throw 0; return { s: j.s, c: j.c ? String(j.c) : '' };
+  } catch { throw new Error('Der Code ist nicht vollständig. Bitte noch einmal kopieren.'); }
+}
 export async function koppeln(code) {
-  let j; try { j = JSON.parse(new TextDecoder().decode(ausB64(String(code).trim().replace(/^.*koppeln=/, '')))); if (ausB64(j.s).length !== 32) throw 0; } catch { throw new Error('Der Code ist nicht vollständig. Bitte noch einmal kopieren.'); }
-  await geheim.set('abgleich', j.s); lokal.set('stand', null); if (j.c) lokal.set('google', { ...G.konf(), id: String(j.c), drive: true });
+  const j = codeLesen(code); if (!j.s) throw new Error('Der Code ist nicht vollständig. Bitte noch einmal kopieren.');
+  await geheim.set('abgleich', j.s); lokal.set('stand', null); if (j.c) lokal.set('google', { ...G.konf(), id: j.c, drive: true });
+}
+/* Handy verbinden: Der Schlüssel liegt kurz im eigenen Google Drive, verschlossen mit einem Einmal-Schlüssel, der nur im QR-Code steht. Wer nur den Code oder nur das Google-Konto hat, kommt nicht an die Daten. */
+export const KOPPEL_MS = 9e5; const KOPPEL = /^crm-koppel-([\w-]{16})\.lcc$/;
+export async function einmalAn() {
+  const k = (await schluesselHolen()) || (await schluesselNeu()), n = b64(zufall(12)), e = zufall(32); for (const f of await dateien()) if (KOPPEL.test(f.name)) await G.entfernen(f.id);
+  const r = await G.ablegen(`crm-koppel-${n}.lcc`, await dateiPacken(e, { v: 1, ts: Date.now(), s: b64(k) })); return { id: r.id, code: ['2', n, b64(e), G.konf().id.replace(CID, '')].join('.') };
+}
+export const einmalOffen = async (id) => (await dateien()).some((f) => f.id === id);
+export async function einmalHolen({ n, e }) {
+  const f = (await dateien()).find((x) => x.name === `crm-koppel-${n}.lcc`); if (!f) throw Object.assign(new Error('Zu diesem Code liegt nichts bereit. Wähle bei Google dasselbe Konto wie am Computer und lass dir dort einen neuen Code zeigen.'), { code: 'konto' });
+  const j = await dateiLesen(ausB64(e), await G.holen(f.id)); if (!j || j.v !== 1 || ausB64(String(j.s)).length !== 32) throw new Error('Der Code ist nicht vollständig. Bitte noch einmal kopieren.');
+  if (Date.now() - j.ts > KOPPEL_MS + 6e4) { await G.entfernen(f.id).catch(() => {}); throw new Error('Der Code ist abgelaufen. Lass dir am Computer einen neuen zeigen.'); }
+  await geheim.set('abgleich', j.s); lokal.set('stand', null); await G.entfernen(f.id).catch(() => {});
 }
 const paket = (S) => { const g = geraet(); return { v: 1, ger: g.id, art: g.art, name: g.name, ts: Date.now(), data: Object.fromEntries(SAMMLUNGEN.map((s) => [s, S[s]])) }; };
 export const alsDatei = async (S) => dateiPacken((await schluesselHolen()) || (await schluesselNeu()), paket(S));
@@ -47,8 +68,10 @@ let laeuft = null;
 export function drive(S, geaendert, sichern = true) {
   if (laeuft) return laeuft;
   laeuft = (async () => {
-    const g = geraet(); let k = await schluesselHolen(); if (!k && g.art === 'handy') throw new Error('Koppel das Handy zuerst: am Mac auf „Code zeigen“ und mit der Handy-Kamera scannen.'); if (!k) k = await schluesselNeu();
+    const g = geraet(); let k = await schluesselHolen(); if (!k && g.art === 'handy') throw new Error('Verbinde das Handy zuerst: am Computer auf „Handy verbinden“ klicken und den Code scannen.'); if (!k) k = await schluesselNeu();
     const meine = `crm-geraet-${g.id}.lcc`, liste = await dateien(), stand = lokal.get('stand') || {}; let neu = 0, fremd = 0;
+    /* liegen gebliebene Einmal-Codes, etwa wenn der Browser beim Koppeln geschlossen wurde */
+    for (const f of liste) if (KOPPEL.test(f.name) && Date.now() - Date.parse(f.modifiedTime) > 2 * KOPPEL_MS) await G.entfernen(f.id).catch(() => {});
     for (const f of liste) if (/^crm-geraet-.+\.lcc$/.test(f.name) && f.name !== meine) {
       if (stand[f.id] === f.modifiedTime) continue;
       try { neu += einlesen(S, await dateiLesen(k, await G.holen(f.id))); stand[f.id] = f.modifiedTime; } catch (e) { if (/Schlüssel passt nicht/.test(e.message)) fremd++; else throw e; }

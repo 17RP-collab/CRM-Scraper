@@ -16,8 +16,39 @@ const zeig = () => haken.scraper && haken.scraper();
 export const scLaeuft = () => !!((A.sc && A.sc.status === 'laeuft') || A.adsLauf);
 
 /* ---------- Speichern: verschlüsselt auf dem Gerät, damit nach dem Neuladen nichts weg ist ---------- */
-let mt = 0; const merken = () => { if (A.uebung) return; clearTimeout(mt); mt = setTimeout(() => { const s = A.sc; if (A.uebung) return; const lief = !!s && s.status === 'laeuft'; Sp.geheim.set('scrape', s ? { ...s, hindernis: '', lief: lief ? Date.now() : 0, status: lief ? 'pause' : s.status } : null).catch(() => {}); if (sneu) { sneu = false; Sp.geheim.set('gesehen', gesehen).catch(() => {}); } }, 1500); };
-export async function scraperStart(s) { senden = s; try { gesehen = (await Sp.geheim.get('gesehen')) || {}; } catch { /* dann eben leer */ } if (!A.sc) try { const x = await Sp.geheim.get('scrape'); if (x && x.T && !A.sc && !A.uebung) { for (const t of Object.values(x.T)) if (t.ads && alteAds(t.ads)) t.ads = null; A.sc = x; for (const k of Object.keys(x.T)) if (!gesehen[k]) { gesehen[k] = x.ts; sneu = true; } zeig(); } } catch { /* dann eben leer */ } vonSelbst(); }
+/* Gespeichert wird im festen Takt, nicht erst wenn Ruhe ist: Beim Lesen der Websites kommt ständig etwas Neues, Ruhe gibt es dann nie. */
+let mt = 0, takt = 1500, sl = null, wieder = false, fehlS = 0, stand = '', bereit = false, bereitOk = () => {}; const bereitP = new Promise((ok) => { bereitOk = ok; });
+const merken = (sofort) => { if (A.uebung || !bereit) return; if (sofort) { clearTimeout(mt); mt = 0; return void ablegen(); } if (!mt) mt = setTimeout(ablegen, takt); };
+function ablegen() {
+  mt = 0; if (A.uebung || !bereit) return sl; if (sl) { wieder = true; return sl; }
+  sl = (async () => {
+    const an = Date.now(); try { await sperre(schreiben); fehlS = 0; } catch (e) { if (++fehlS === 3 && A.sc) { scStopp(); A.sc.meldung = /quota/i.test(e.name + e.message) ? 'Der Speicher ist voll, neue Treffer werden nicht gespeichert. Lade sie als CSV und lass die App so lange offen.' : 'Die Treffer lassen sich gerade nicht speichern. Lade sie als CSV und lass die App so lange offen.'; zeig(); } if (fehlS < 3) wieder = true; }
+    takt = Math.min(1e4, Math.max(1500, (Date.now() - an) * 8)); sl = null; if (wieder) { wieder = false; merken(); }
+  })(); return sl;
+}
+const sperre = (f) => (navigator.locks ? navigator.locks.request('lcc-treffer', f) : f());
+async function schreiben() {
+  if (sneu) { sneu = false; await Sp.geheim.set('gesehen', gesehen); }
+  /* Hat ein anderes Fenster inzwischen gespeichert, erst zusammenführen. Ein älterer Stand ersetzt nie einen neueren. */
+  if (!A.sc || A.uebung) return; const da = (await Sp.geheim.get('scrapeStand')) || ''; if (da !== stand) { stand = da; const x = await Sp.geheim.get('scrape'); if (x && x.T && !mischen(x)) return; }
+  const s = A.sc; if (!s || A.uebung) return; const lief = s.status === 'laeuft', n = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`; await Sp.geheim.setzeAlle({ scrape: { ...s, hindernis: '', lief: lief ? Date.now() : 0, status: lief ? 'pause' : s.status }, scrapeStand: n }); stand = n;
+}
+/* false: Der gespeicherte Lauf ist neuer als der hier, dann gilt er */
+function mischen(x) {
+  const s = A.sc; if (s && x.ts !== s.ts) { if (x.ts < s.ts || s.status === 'laeuft') return true; A.sc = x; zeig(); return false; } if (!s) return false;
+  for (const [id, t] of Object.entries(x.T)) { const m = s.T[id]; if (!m) s.T[id] = t; else for (const k of ['www', 'ads', 'gads']) if (!m[k] && t[k]) m[k] = t[k]; } if (s.status !== 'laeuft' && x.i > s.i) { s.i = x.i; s.status = x.status; s.phase = x.phase; } zeig(); return true;
+}
+/* Zurück im Fenster: Hat ein anderes weiter gescrapt, den neuen Stand zeigen */
+export async function trefferNeu() { if (A.uebung || !bereit || sl || (A.sc && A.sc.status === 'laeuft')) return; const da = (await Sp.geheim.get('scrapeStand').catch(() => stand)) || ''; if (da === stand) return; const x = await Sp.geheim.get('scrape').catch(() => null); if (A.uebung || (A.sc && A.sc.status === 'laeuft')) return; if (x && x.T) { if (A.sc) mischen(x); else { A.sc = x; zeig(); } } stand = da; }
+export const trefferSichern = () => (bereit && A.sc ? ablegen() : null);
+export const trefferDa = () => Promise.race([bereitP, warte(15e3)]);
+export async function verwerfen() { scStopp(); A.sc = null; clearTimeout(mt); mt = 0; if (sl) await sl; wieder = false; clearTimeout(mt); mt = 0; if (!A.uebung) await sperre(async () => { stand = ''; await Sp.geheim.setzeAlle({ scrape: null, scrapeStand: null }); }); }
+addEventListener('pagehide', () => { if (scLaeuft() || mt) ablegen(); }); document.addEventListener('visibilitychange', () => { if (document.hidden) { if (mt) merken(true); } else trefferNeu(); });
+export async function scraperStart(s) {
+  senden = s; try { gesehen = (await Sp.geheim.get('gesehen')) || {}; } catch { /* dann eben leer */ }
+  try { stand = (await Sp.geheim.get('scrapeStand')) || ''; const x = await Sp.geheim.get('scrape'); if (x && x.T && !A.sc && !A.uebung) { for (const t of Object.values(x.T)) if (t.ads && alteAds(t.ads)) t.ads = null; A.sc = x; for (const k of Object.keys(x.T)) if (!gesehen[k]) { gesehen[k] = x.ts; sneu = true; } zeig(); } } catch { await Sp.geheim.beiseite('scrape').catch(() => {}); /* nicht lesbar: beiseite legen statt überschreiben */ }
+  bereit = true; bereitOk(); if (sneu) merken(); vonSelbst();
+}
 /* Wurde Chrome oder die Seite mitten im Lauf geschlossen, geht es beim nächsten Öffnen von selbst weiter. Angehaltenes bleibt angehalten. */
 export async function vonSelbst() { const s = A.sc; if (!s || !s.lief || !A.addon || A.uebung || s.status === 'laeuft') return; const alt = Date.now() - s.lief; s.lief = 0; if (alt > 864e5 || !(await schlossHolen())) return; toast('Der Scraper macht da weiter, wo er aufgehört hat.', [['Anhalten', () => scStopp()]], 9000); if (A.sc === s && s.status !== 'laeuft') treibe(); }
 /* Welche Firmen kamen schon in früheren Suchen vor? Nur Kennung und Tag, für „neu seit der letzten Suche“. */
@@ -58,13 +89,13 @@ export function starten(ein) {
   A.sc = { ein: e, plan: p, i: 0, T: {}, status: 'pause', phase: 'maps', modus: 'json', meldung: '', hindernis: '', ts: Date.now(), draussen: 0 }; A.scw = new Set(); if (A.uebung) return uebungsLauf(); treibe();
 }
 export function weiter(was) { const s = A.sc; if (!s || s.status === 'laeuft') return; if (was) s.ein = { ...s.ein, [was]: true }; if (was === 'web' || was === 'gads') s.ein.nurAds = false; if (s.adsNur) s.danach = true; if (A.uebung) return uebungsLauf(); treibe(); }
-export function scStopp(meldung = '') { lauf++; for (const o of [...offen.values()]) o.fertig({ ok: false, grund: 'stopp' }); if (A.sc && A.sc.status === 'laeuft') { A.sc.status = 'pause'; A.sc.meldung = meldung; A.sc.hindernis = ''; } if (A.adsLauf) A.adsLauf = null; if (A.sc) A.sc.lief = 0; senden({ art: 'stopp' }); schlossFrei(); merken(); zeig(); }
+export function scStopp(meldung = '') { lauf++; for (const o of [...offen.values()]) o.fertig({ ok: false, grund: 'stopp' }); if (A.sc && A.sc.status === 'laeuft') { A.sc.status = 'pause'; A.sc.meldung = meldung; A.sc.hindernis = ''; } if (A.adsLauf) A.adsLauf = null; if (A.sc) A.sc.lief = 0; senden({ art: 'stopp' }); schlossFrei(); merken(true); zeig(); }
 export const fensterZeigen = () => senden({ art: 'fenster' });
 export const erlauben = () => senden({ art: 'erlauben' });
 
 async function treibe() {
   if (!A.addon) { A.sc.meldung = 'Das Add-on ist nicht verbunden.'; return zeig(); }
-  if (A.adsLauf) scStopp(); if (!(await schlossHolen())) { A.sc.meldung = 'Der Scraper läuft schon in einem anderen Fenster der App.'; return zeig(); } const s = A.sc; if (!s || s.status === 'laeuft') return; const meine = ++lauf, lebt = () => lauf === meine; s.status = 'laeuft'; s.meldung = ''; let fehl = 0;
+  if (A.adsLauf) scStopp(); if (!(await schlossHolen())) { A.sc.meldung = 'Der Scraper läuft schon in einem anderen Fenster der App.'; return zeig(); } await trefferNeu(); const s = A.sc; if (!s || s.status === 'laeuft') return; const meine = ++lauf, lebt = () => lauf === meine; s.status = 'laeuft'; s.meldung = ''; let fehl = 0;
   const aus = (g) => { if (lebt()) scStopp(GRUND[g] || GRUND.netz); };
   /* Nur bestimmte Firmen auf Ads prüfen, danach geht es weiter wie vorher */
   if (s.adsNur) { s.webAn = false; if (!(await adsPhase(s, lebt, aus, s.adsNur))) return; delete s.adsNur; if (!s.danach) { s.status = offenes().maps ? 'pause' : 'fertig'; s.meldung = ''; senden({ art: 'fertigAlles' }); merken(); return zeig(); } }
@@ -89,7 +120,7 @@ async function treibe() {
     }
   }
   if (lebt() && s.webAn) { s.phase = 'web'; zeig(); } await websites;
-  if (lebt()) { s.status = 'fertig'; s.meldung = ''; s.ende = Date.now(); senden({ art: 'fertigAlles' }); schlossFrei(); schlussSuche(); merken(); zeig(); toast(`Fertig: ${mehrz(alle().length, 'Firma', 'Firmen')} gefunden.`, [], 6000); }
+  if (lebt()) { s.status = 'fertig'; s.meldung = ''; s.ende = Date.now(); senden({ art: 'fertigAlles' }); schlossFrei(); schlussSuche(); merken(true); zeig(); toast(`Fertig: ${mehrz(alle().length, 'Firma', 'Firmen')} gefunden.`, [], 6000); }
 }
 const mittel = (alt, neu_, start) => Math.round((alt || start) * 0.75 + Math.min(neu_, 12e4) * 0.25);
 /* Geschätzte Restzeit für alles, was noch kommt. Wie viele Firmen Google Maps noch findet, wird aus dem bisherigen Schnitt geschätzt. */
