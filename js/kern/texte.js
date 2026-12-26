@@ -1,14 +1,19 @@
 /* Vorlagen, Skripte, Einwände, Bausteine. Alles davon lässt sich in der App ändern, löschen und ergänzen. */
-import { terminText } from './zeit.js';
+import { terminText, fmtIn } from './zeit.js';
+import { VORLAGEN_EN, EINWAENDE_EN, SKRIPTE_EN, BAUSTEINE_EN } from './texte-en.js';
+import { ideen, ARTEN } from './ugc.js';
+import { summe, eur, dat } from './beleg.js';
 
 const V = (id, art, anlass, name, betreff, text) => ({ id, art, anlass, name, betreff, text, ges: '' });
 const GR = '\n\nViele Grüße\n{absender}', AB = '\n\n{abmeldesatz}';
-export const VORLAGEN = [
+const V_DE = [
   V('erst', 'mail', 'Erstkontakt', 'Erste Anfrage', 'Kurze Frage an {firma}', `{anrede},\n\nich bin auf {firma} in {ort} aufmerksam geworden. Ich biete {mein_angebot} und unterstütze damit Unternehmen wie Ihres.\n\nDarf ich Ihnen in einem kurzen Gespräch zeigen, was das für Sie bringen kann? 10 Minuten reichen.{buchungssatz}${GR}${AB}`),
   V('erst_bew', 'mail', 'Erstkontakt', 'Aufhänger: gute Bewertungen', '{sterne} Sterne bei Google, Kompliment', `{anrede},\n\n{bewertungen} Google-Bewertungen mit {sterne} Sternen: Das spricht für die Arbeit von {firma}.\n\nIch biete {mein_angebot} und habe eine Idee, wie noch mehr Menschen in {ort} auf Sie aufmerksam werden. Passt Ihnen diese Woche ein kurzer Anruf?{buchungssatz}${GR}${AB}`),
   V('erst_wenig', 'mail', 'Erstkontakt', 'Aufhänger: wenige Bewertungen', 'Mehr Google-Bewertungen für {firma}', `{anrede},\n\nbei Google hat {firma} im Moment {bewertungen} Bewertungen. Viele Kunden vergleichen genau dort, bevor sie sich melden.\n\nIch biete {mein_angebot} und zeige Ihnen gern, was sich mit wenig Aufwand verbessern lässt.{buchungssatz}${GR}${AB}`),
   V('erst_web', 'mail', 'Erstkontakt', 'Aufhänger: keine Website', 'Ihr Auftritt im Internet', `{anrede},\n\nich habe {firma} bei Google gefunden, aber keine Website dazu. So gehen Ihnen vermutlich Anfragen verloren.\n\nIch biete {mein_angebot}. Wollen wir kurz telefonieren, was für Sie sinnvoll wäre?{buchungssatz}${GR}${AB}`),
   V('erst_ads', 'mail', 'Erstkontakt', 'Aufhänger: schaltet Facebook-Ads', 'Ihre Anzeigen auf Facebook', `{anrede},\n\nich habe gesehen, dass {firma} gerade Anzeigen auf Facebook schaltet. Das machen in {ort} noch nicht viele.\n\nIch biete {mein_angebot} und habe eine Idee, wie Sie aus Ihren Anzeigen mehr herausholen. Darf ich sie Ihnen kurz zeigen?{buchungssatz}${GR}${AB}`),
+  V('erst_pitch', 'mail', 'Erstkontakt', 'Video-Pitch zur laufenden Anzeige', 'Eine Idee für Ihre Anzeige', `{anrede},\n\nmir ist Ihre Anzeige „{anzeige_titel}“ auf Facebook aufgefallen. Sie läuft seit dem {anzeige_seit}. Nach einer Weile kennt die Zielgruppe jede Anzeige, dann hilft ein neues Video.\n\nMeine Idee für {firma}:\n{video_idee}\n\nIch biete {mein_angebot}. Darf ich Ihnen dazu ein kurzes Konzept schicken?{buchungssatz}${GR}${AB}`),
+  V('erst_idee', 'mail', 'Erstkontakt', 'Video-Pitch mit Idee', 'Eine Video-Idee für {firma}', `{anrede},\n\nich habe mir {firma} angesehen und hatte sofort eine Idee für ein kurzes Video:\n\n{video_idee}\n\nIch biete {mein_angebot}. Darf ich Ihnen dazu ein kurzes Konzept schicken?{buchungssatz}${GR}${AB}`),
   V('erst_ohneads', 'mail', 'Erstkontakt', 'Aufhänger: keine Facebook-Ads', 'Neue Kunden für {firma}', `{anrede},\n\nin {ort} suchen täglich Menschen nach {branche}. In der Werbebibliothek von Facebook habe ich von {firma} keine laufende Anzeige gefunden.\n\nIch biete {mein_angebot} und zeige Ihnen gern, ob sich das für Sie lohnt.{buchungssatz}${GR}${AB}`),
   V('nachanruf', 'mail', 'Erstkontakt', 'Telefonisch nicht erreicht', 'Ich habe Sie leider nicht erreicht', `{anrede},\n\nich habe gerade versucht, Sie anzurufen. Es geht um {mein_angebot} für {firma}.\n\nWann erreiche ich Sie am besten? Antworten Sie mir gern mit einer Uhrzeit.{buchungssatz}${GR}`),
   V('falsch', 'mail', 'Erstkontakt', 'Falsche Nummer', 'Ihre Telefonnummer', `{anrede},\n\nich wollte Sie anrufen, unter der angegebenen Nummer erreiche ich {firma} aber leider nicht.\n\nSchicken Sie mir gern eine Nummer und eine Uhrzeit, zu der es passt.{buchungssatz}${GR}`),
@@ -18,7 +23,10 @@ export const VORLAGEN = [
   V('erinnerung', 'mail', 'Termin', 'Erinnerung am Vortag', 'Erinnerung an unseren Termin', `{anrede},\n\nkurze Erinnerung an unseren Termin {termin}. Ich freue mich auf das Gespräch.\n\nFalls es doch nicht passt, sagen Sie mir kurz Bescheid.{buchungssatz}${GR}`),
   V('verpasst', 'mail', 'Termin verpasst', 'Termin verpasst', 'Wir haben uns leider verpasst', `{anrede},\n\nwir hatten einen Termin, leider haben wir uns verpasst. Das kann passieren.\n\nWann passt es Ihnen besser?{buchungssatz}${GR}`),
   V('angebot', 'mail', 'Angebot', 'Angebot schicken', 'Ihr Angebot', `{anrede},\n\nwie besprochen erhalten Sie mein Angebot für {leistung}. Am besten gehen wir es kurz am Telefon durch, dann kläre ich offene Fragen direkt.\n\nWann passt es Ihnen?{buchungssatz}${GR}`),
+  V('pakete', 'mail', 'Angebot', 'Pakete und Preise', 'Meine Pakete für {firma}', `{anrede},\n\nwie gewünscht finden Sie hier meine Pakete:\n\n{pakete}\n\nWelches passt am besten zu {firma}? Gern stelle ich Ihnen auch etwas Eigenes zusammen.{buchungssatz}${GR}`),
   V('angebot_nach', 'mail', 'Angebot', 'Angebot nachfassen', 'Haben Sie Fragen zum Angebot?', `{anrede},\n\nkonnten Sie sich mein Angebot schon ansehen? Wenn etwas nicht passt, sagen Sie es mir gern, oft finden wir eine Lösung.{buchungssatz}${GR}`),
+  V('rechnung', 'mail', 'Rechnung', 'Rechnung schicken', 'Ihre Rechnung {beleg_nr}', `{anrede},\n\nvielen Dank für die gute Zusammenarbeit. Anbei erhalten Sie meine Rechnung {beleg_nr} über {beleg_betrag}, zahlbar bis zum {beleg_bis}.\n\nWenn Sie Fragen haben, melden Sie sich gern.${GR}`),
+  V('zahlung', 'mail', 'Rechnung', 'An Zahlung erinnern', 'Erinnerung an die Rechnung {beleg_nr}', `{anrede},\n\nsicher ist es nur untergegangen: Für meine Rechnung {beleg_nr} über {beleg_betrag} habe ich noch keinen Zahlungseingang gefunden. Sie war bis zum {beleg_bis} fällig, die Rechnung hängt noch einmal an.\n\nHaben Sie schon überwiesen? Dann ist alles erledigt.${GR}`),
   V('gewonnen', 'mail', 'Angebot', 'Danke für den Auftrag', 'Vielen Dank für Ihren Auftrag', `{anrede},\n\nvielen Dank für Ihr Vertrauen. Ich freue mich auf die Zusammenarbeit mit {firma} und melde mich mit den nächsten Schritten.${GR}`),
   V('rueckhol', 'mail', 'Rückhol', 'Frühere Absage', 'Hat sich etwas geändert?', `{anrede},\n\nwir hatten vor einiger Zeit Kontakt. Damals hat es nicht gepasst, und das ist völlig in Ordnung.\n\nIst {mein_angebot} für {firma} inzwischen ein Thema?{buchungssatz}${GR}${AB}`),
   V('empfehlung', 'mail', 'Sonstiges', 'Empfehlung anfragen', 'Eine kleine Bitte', `{anrede},\n\nich freue mich, dass Sie zufrieden sind. Kennen Sie ein anderes Unternehmen, für das {mein_angebot} interessant ist? Dann geben Sie gern meine Kontaktdaten weiter.\n\nVielen Dank und viele Grüße\n{absender}`),
@@ -43,24 +51,29 @@ export const VORLAGEN = [
   V('wa_ant_spaeter', 'wa', 'Antworten', 'Melden Sie sich später', '', '{anrede_kurz}, mache ich gern. Wann passt es Ihnen besser, eher vormittags oder am späten Nachmittag? Viele Grüße, {ich}'),
   V('wa_ant_ja', 'wa', 'Antworten', 'Ja, gern ein Termin', '', '{anrede_kurz}, sehr gern!{buchungssatz_kurz} Viele Grüße, {ich}'),
 ];
-export const ANLAESSE = ['Erstkontakt', 'Nachfassen', 'Termin', 'Termin verpasst', 'Angebot', 'Rückhol', 'Antworten', 'Sonstiges'];
-export const PLATZHALTER = ['anrede', 'anrede_kurz', 'firma', 'ansprechpartner', 'vorname', 'nachname', 'branche', 'ort', 'website', 'sterne', 'bewertungen', 'leistung', 'termin', 'mein_angebot', 'ich', 'meine_firma', 'absender', 'telefon', 'buchungslink', 'buchungssatz', 'buchungssatz_kurz', 'quelle', 'abmeldesatz'];
-export const PLATZNAME = { sterne: 'Sterne', bewertungen: 'Bewertungen', ort: 'Ort', branche: 'Branche', firma: 'Firma', website: 'Website', leistung: 'Produkt oder Leistung', termin: 'Termin', mein_angebot: 'Dein Angebot (Einstellungen, Über dich)', ich: 'Dein Name (Einstellungen, Über dich)', absender: 'Deine Unterschrift (Einstellungen, Über dich)', meine_firma: 'Deine Firma (Einstellungen, Über dich)', telefon: 'Deine Telefonnummer (Einstellungen, Über dich)', buchungslink: 'Dein Buchungslink (Einstellungen, Über dich)', ansprechpartner: 'Ansprechpartner', vorname: 'Vorname', nachname: 'Nachname' };
+export const ANLAESSE = ['Erstkontakt', 'Nachfassen', 'Termin', 'Termin verpasst', 'Angebot', 'Rechnung', 'Rückhol', 'Antworten', 'Sonstiges'];
+export const PLATZHALTER = ['anrede', 'anrede_kurz', 'firma', 'ansprechpartner', 'vorname', 'nachname', 'branche', 'ort', 'website', 'sterne', 'bewertungen', 'leistung', 'termin', 'mein_angebot', 'ich', 'meine_firma', 'absender', 'telefon', 'buchungslink', 'buchungssatz', 'buchungssatz_kurz', 'quelle', 'abmeldesatz', 'anzeige_titel', 'anzeige_seit', 'anzeige_art', 'video_idee', 'pakete', 'portfolio', 'beleg_nr', 'beleg_betrag', 'beleg_bis'];
+export const PLATZNAME = { sterne: 'Sterne', bewertungen: 'Bewertungen', ort: 'Ort', branche: 'Branche', firma: 'Firma', website: 'Website', leistung: 'Produkt oder Leistung', termin: 'Termin', mein_angebot: 'Dein Angebot (Einstellungen, Über dich)', ich: 'Dein Name (Einstellungen, Über dich)', absender: 'Deine Unterschrift (Einstellungen, Über dich)', meine_firma: 'Deine Firma (Einstellungen, Über dich)', telefon: 'Deine Telefonnummer (Einstellungen, Über dich)', buchungslink: 'Dein Buchungslink (Einstellungen, Über dich)', ansprechpartner: 'Ansprechpartner', vorname: 'Vorname', nachname: 'Nachname', anzeige_titel: 'Titel der Facebook-Anzeige', anzeige_seit: 'Start der Facebook-Anzeige', anzeige_art: 'Art der Facebook-Anzeige', pakete: 'Deine Pakete (Einstellungen, Pakete und Portfolio)', portfolio: 'Dein Portfolio (Einstellungen, Pakete und Portfolio)', beleg_nr: 'Nummer der Rechnung', beleg_betrag: 'Betrag der Rechnung', beleg_bis: 'Datum der Rechnung' };
 
-export function anrede(l, kurz) {
+export function anrede(l, kurz, en) {
+  if (en) { const t = l.geschlecht === 'm' ? 'Mr' : l.geschlecht === 'w' ? 'Ms' : ''; return t && l.nach ? `${kurz ? 'Hello' : 'Dear'} ${t} ${l.nach}` : l.person ? `Hello ${l.person}` : 'Hello'; }
   const h = l.geschlecht === 'm' ? 'Herr' : l.geschlecht === 'w' ? 'Frau' : '';
   if (h && l.nach) return kurz ? `Hallo ${h} ${l.nach}` : `Sehr geehrte${h === 'Herr' ? 'r' : ''} ${h} ${l.nach}`;
-  return l.person ? `Guten Tag ${l.person}` : kurz ? 'Guten Tag' : 'Guten Tag';
+  return l.person ? `Guten Tag ${l.person}` : 'Guten Tag';
 }
+/* Die Anzeige, die am längsten läuft, ist der beste Aufhänger */
+const anzeige = (l) => (l.ads && l.ads.status === 'ja' ? [...l.ads.liste].sort((a, b) => (a.start || 9e15) - (b.start || 9e15) || !!b.titel - !!a.titel)[0] : null) || {}, zeile = (t) => { const x = String(t || '').split('\n')[0].replace(/\s+/g, ' ').trim(); return x.length > 70 ? x.slice(0, 69).trim() + '…' : x; }, euroText = (n, en) => { const z = (+n || 0).toLocaleString(en ? 'en-GB' : 'de-DE', { minimumFractionDigits: +n % 1 ? 2 : 0, maximumFractionDigits: 2 }); return en ? `€${z}` : `${z} €`; };
+export const paketText = (s) => (s.pakete || []).map((p) => `${p.name}: ${euroText(p.preis, s.sprache === 'en')}${p.text ? `\n${p.text}` : ''}`).join('\n\n');
 const PH = /( ?)\{\{?\s*([a-z_]+)\s*\}?\}/g;
 function woerter(l, s) {
-  const link = s.buchungslink || '';
+  const en = s.sprache === 'en', ort = en ? 'en-GB' : 'de-DE', L = (de, e) => (en ? e : de), link = s.buchungslink || '', ad = anzeige(l), idee = () => { if (l.idee) return l.idee; const x = ideen(l, 0, en)[0]; return x ? `${x.titel}: ${x.text}` : ''; };
   return {
-    anrede: anrede(l), anrede_kurz: anrede(l, true), firma: l.firma || l.name || '', ansprechpartner: l.person || '', vorname: l.vor || '', nachname: l.nach || '', name: l.person || l.name || '',
-    branche: l.branche || '', ort: l.ort || '', website: (l.web || '').replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''), sterne: l.sterne ? l.sterne.toLocaleString('de-DE', { maximumFractionDigits: 1 }) : '', bewertungen: l.sterne ? l.bewertungen.toLocaleString('de-DE') : '', leistung: l.leistung || '', termin: l.termin ? terminText(l.termin) : '',
-    mein_angebot: s.angebot || '', ich: s.name || '', meine_firma: s.firma || '', absender: s.signatur || [s.name, s.firma].filter(Boolean).join('\n'), telefon: s.telefon || '', buchungslink: link,
-    buchungssatz: link ? `\n\nHier können Sie sich direkt einen passenden Termin aussuchen: ${link}` : '', buchungssatz_kurz: link ? ` Hier können Sie direkt einen Termin wählen: ${link}` : '',
-    quelle: l.vonMaps ? 'Ihrem öffentlichen Google-Eintrag' : l.quelle ? `dieser Quelle: ${l.quelle}` : 'öffentlichen Angaben Ihres Unternehmens', abmeldesatz: 'Wenn Sie keine weiteren Nachrichten von mir möchten, antworten Sie kurz mit „Nein danke“.',
+    anrede: anrede(l, false, en), anrede_kurz: anrede(l, true, en), firma: l.firma || l.name || '', ansprechpartner: l.person || '', vorname: l.vor || '', nachname: l.nach || '', name: l.person || l.name || '',
+    branche: l.branche || '', ort: l.ort || '', website: (l.web || '').replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''), sterne: l.sterne ? l.sterne.toLocaleString(ort, { maximumFractionDigits: 1 }) : '', bewertungen: l.sterne ? l.bewertungen.toLocaleString(ort) : '', leistung: l.leistung || (l.beleg ? l.beleg.pos.map((p) => p.t).join(', ') : ''), beleg_nr: l.beleg ? l.beleg.nr : '', beleg_betrag: l.beleg ? eur(summe(l.beleg).brutto, en) : '', beleg_bis: l.beleg ? dat(l.beleg.bis, en) : '', termin: l.termin ? terminText(l.termin, en) : '',
+    mein_angebot: s.angebot || '', ich: s.name || '', meine_firma: s.firma || '', absender: [s.signatur || [s.name, s.firma].filter(Boolean).join('\n'), s.portfolio && `${L('Beispiele meiner Arbeit', 'Examples of my work')}: ${s.portfolio}`].filter(Boolean).join('\n'), portfolio: s.portfolio || '', pakete: paketText(s),
+    anzeige_titel: zeile(ad.titel || ad.text), anzeige_seit: ad.start ? fmtIn(en, 'dj', ad.start) : '', anzeige_art: (en ? { video: 'video', bild: 'image', karussell: 'carousel' } : ARTEN)[ad.art] || '', get video_idee() { return idee(); }, telefon: s.telefon || '', buchungslink: link,
+    buchungssatz: link ? `\n\n${L('Hier können Sie sich direkt einen passenden Termin aussuchen', 'You can pick a suitable time directly here')}: ${link}` : '', buchungssatz_kurz: link ? ` ${L('Hier können Sie direkt einen Termin wählen', 'You can choose a time directly here')}: ${link}` : '',
+    quelle: l.vonMaps ? L('Ihrem öffentlichen Google-Eintrag', 'your public Google listing') : l.quelle ? `${L('dieser Quelle', 'this source')}: ${l.quelle}` : L('öffentlichen Angaben Ihres Unternehmens', 'public information about your company'), abmeldesatz: L('Wenn Sie keine weiteren Nachrichten von mir möchten, antworten Sie kurz mit „Nein danke“.', 'If you do not want any more messages from me, just reply with “No thanks”.'),
   };
 }
 export function fuellen(text, l, s) { const w = woerter(l, s); return String(text || '').replace(PH, (m, sp, k) => (Object.hasOwn(w, k) ? (w[k] ? sp + w[k] : '') : m)).replace(/[ \t]+([,.])(?=\s|$)/g, '$1').trim(); }
@@ -69,7 +82,7 @@ export const luecken = (text, l, s) => { const w = woerter(l, s); return [...new
 /* Prüfung eigener Vorlagen */
 export function textPruefen(v) { const w = []; for (const m of `${v.betreff || ''}\n${v.text || ''}`.matchAll(/\{\{?\s*([^{}]*?)\s*\}?\}/g)) if (!PLATZHALTER.includes(m[1]) && m[1] !== 'name') w.push(`Unbekannter Platzhalter {${m[1]}}.`); return [...new Set(w)]; }
 
-export const EINWAENDE = [
+const E_DE = [
   ['Kein Interesse', 'Verstehe ich gut, Sie kennen mich ja noch nicht. Darf ich trotzdem kurz fragen: Wie lösen Sie das im Moment?'],
   ['Keine Zeit', 'Kein Problem. Wann passt es Ihnen besser? Es dauert nur 10 Minuten, und ich richte mich nach Ihnen.'],
   ['Zu teuer', 'Verstehe ich. Womit vergleichen Sie das gerade? Dann schauen wir, ob ein kleinerer Umfang für den Anfang reicht.'],
@@ -83,7 +96,7 @@ export const EINWAENDE = [
   ['Rufen Sie später an', 'Mache ich. Wann erreiche ich Sie am besten, eher vormittags oder am späten Nachmittag?'],
 ].map(([titel, text]) => ({ id: 'e_' + titel.toLowerCase().replace(/[^a-zäöüß]+/g, '_'), titel, text }));
 
-export const SKRIPTE = [
+const S_DE = [
   ['neu', 'Erstkontakt', 'Begrüßung: {anrede}, hier ist {ich}. Spreche ich mit der Person, die bei {firma} dafür zuständig ist?\nGrund: Ich biete {mein_angebot} und habe mir Ihren Auftritt angesehen.\nFragen: Wie machen Sie das bisher? Was klappt gut, was fehlt? Wer entscheidet darüber?\nAbschluss: Lassen Sie uns das in einem kurzen Termin genau anschauen. Passt Ihnen eher morgen oder übermorgen?'],
   ['ne', 'Endlich erreicht', 'Begrüßung: {anrede}, hier ist {ich}. Schön, dass es jetzt klappt, ich hatte es schon ein paarmal versucht.\nGrund: Es geht um {mein_angebot} für {firma}.\nFrage: Passt es gerade fünf Minuten, oder sollen wir einen festen Termin machen?\nAbschluss: Dann trage ich uns fest ein. Welche Uhrzeit ist Ihnen lieber?'],
   ['rueckruf', 'Rückruf', 'Begrüßung: {anrede}, hier ist {ich}, wie besprochen melde ich mich wieder.\nAnknüpfen: Letztes Mal ging es um {mein_angebot}. Was hat sich seitdem getan?\nAbschluss: Dann machen wir direkt den nächsten Schritt.'],
@@ -94,13 +107,17 @@ export const SKRIPTE = [
 
 export const ERGEBNISSE = [['ne', 'Nicht erreicht', 'phone-missed'], ['er', 'Erreicht', 'phone'], ['te', 'Termin', 'calendar-check'], ['rr', 'Rückruf', 'clock'], ['ki', 'Kein Interesse', 'x'], ['fn', 'Falsche Nummer', 'phone-off']];
 export const ergName = (k) => (ERGEBNISSE.find((e) => e[0] === k) || [])[1] || k;
-export const BAUSTEINE = {
+const B_DE = {
   ne: ['Mailbox besprochen', 'Klingelt durch', 'Besetzt', 'Zuständige Person nicht da'],
   er: ['Hat Interesse, möchte Infos', 'Bespricht es intern', 'Wünscht ein Angebot', 'Hat schon einen Anbieter'],
   te: ['Entscheider ist beim Termin dabei', 'Termin per Video'],
   rr: ['Hat gerade keine Zeit', 'Nachmittags besser erreichbar', 'Ist im Urlaub, danach anrufen'],
   ki: ['Hat schon einen Anbieter', 'Kein Budget', 'Kein Bedarf', 'Möchte keine Anrufe mehr'],
 };
+/* Vorlagen in der gewählten Sprache. Die Kennungen bleiben gleich, nur die mitgelieferten Texte wechseln. */
+const V_EN = V_DE.map((v) => { const [name, betreff, text] = VORLAGEN_EN[v.id]; return { ...v, name, betreff, text }; }), E_EN = E_DE.map((e, i) => ({ ...e, titel: EINWAENDE_EN[i][0], text: EINWAENDE_EN[i][1] })), S_EN = S_DE.map((x) => ({ ...x, titel: SKRIPTE_EN[x.id][0], text: SKRIPTE_EN[x.id][1] }));
+export let VORLAGEN = V_DE, EINWAENDE = E_DE, SKRIPTE = S_DE, BAUSTEINE = B_DE;
+export function vorlagenSprache(en) { [VORLAGEN, EINWAENDE, SKRIPTE, BAUSTEINE] = en ? [V_EN, E_EN, S_EN, BAUSTEINE_EN] : [V_DE, E_DE, S_DE, B_DE]; }
 export const GRUENDE = ['Kein Bedarf', 'Hat schon einen Anbieter', 'Kein Budget', 'Zu teuer', 'Keine Zeit', 'Falscher Ansprechpartner', 'Später wieder', 'Sonstiges'];
 export const STIMMUNGEN = ['freundlich', 'skeptisch', 'eilig', 'genervt'];
 export const BEDARF = [['heute', 'Wie wird es heute gelöst?'], ['wichtig', 'Was ist am wichtigsten?'], ['budget', 'Budget'], ['wann', 'Bis wann?'], ['wer', 'Wer entscheidet mit?']];

@@ -1,27 +1,33 @@
 /* Anrufen, Ergebnis, Nachrichten, Termine, Stufen */
 import * as M from '../kern/modell.js';
 import * as T from '../kern/texte.js';
-import { TAG, tagStart, plusTage, tagDiff, abWerktag, fmt, wann, lokalIso, ruhezeit, rueckrufZeiten, freieZeiten, gleicherTag, terminText, istFrei } from '../kern/zeit.js';
+import { TAG, tagStart, plusTage, tagDiff, abWerktag, fmt, wann, lokalIso, ruhezeit, rueckrufZeiten, freieZeiten, gleicherTag, terminText, ohneAm, istFrei } from '../kern/zeit.js';
 import { telSchoen, e164 } from '../kern/kontakt.js';
 import { gesendetHeute } from '../kern/statistik.js';
+import { ideen } from '../kern/ugc.js';
+import { pdf, dateiname } from '../kern/beleg.js';
 import { ics } from '../kern/datei.js';
 import * as G from '../google.js';
 import { lokal } from '../speicher.js';
+import { ue } from '../sprache.js';
 import { geraet } from '../abgleich.js';
+import { vorLoeschen } from './s-team.js';
 import { A, $, esc, knopf, chip, feld, wahl, euro, ger, an, setze, setzeMeta, tu, weg, zeichne, geh, akt, wechsel, tippen, dialog, schliessen, frage, toast, kopieren, laden, oeffnen, handy, neu } from './app.js';
 
 /* Passt der Eintrag zum fälligen Schritt einer Sequenz, rückt sie weiter */
 export const neuerEintrag = (k, x) => { const l = A.je[k], q = l && l.seq; if (q && q.dran && x.typ === q.art) setzeMeta(k, 'seq', { ...l.m.seq, n: q.schritt }); return setze('eintraege', { id: M.neueId(), k, ts: Date.now(), ger: geraet().art, ...x }); };
 /* Kunden mit allem, was dazugehört, löschen. Läuft in tu(), damit Rückgängig geht. */
-export function kundenLoeschen(ids) { const S = new Set(ids); for (const s of ['eintraege', 'aufgaben', 'meta']) for (const r of Object.values(A.S[s])) if (!r.x && S.has(r.k)) weg(s, r.id); ids.forEach((i) => weg('kunden', i)); }
+export function kundenLoeschen(ids) { const S = new Set(ids); vorLoeschen(ids); for (const s of ['eintraege', 'aufgaben', 'meta']) for (const r of Object.values(A.S[s])) if (!r.x && S.has(r.k)) weg(s, r.id); ids.forEach((i) => weg('kunden', i)); }
 /* Mitgelieferte Vorlagen, geändert oder gelöscht (weg), und eigene */
 export const vorlagen = () => { const eigen = Object.fromEntries(Object.values(A.S.vorlagen).filter((v) => !v.x).map((v) => [v.id, v])); return [...T.VORLAGEN.filter((v) => !(eigen[v.id] && eigen[v.id].weg)).map((v) => (eigen[v.id] ? { ...v, ...eigen[v.id], geaendert: true } : v)), ...Object.values(eigen).filter((v) => v.eigen && !v.weg)]; };
 export const skripte = () => T.SKRIPTE.map((s) => ({ ...s, ...(A.S.skripte[s.id] && !A.S.skripte[s.id].x ? { text: A.S.skripte[s.id].text, geaendert: true } : {}) }));
 export const einwaende = () => { const e = A.S.einwaende; return [...T.EINWAENDE.filter((x) => !(e[x.id] && e[x.id].weg)).map((x) => (e[x.id] && !e[x.id].x ? { ...x, ...e[x.id] } : x)), ...Object.values(e).filter((x) => !x.x && !x.weg && !T.EINWAENDE.some((y) => y.id === x.id))]; };
 
+/* Ist gerade der Partner an dem Lead dran, vorher nachfragen */
+const fernFrage = async (l) => !M.fern(l) || (await frage('Trotzdem selbst kontaktieren?', l.team.dran === 'du' ? `${l.team.name} arbeitet gerade mit ${l.name}.` : `${l.team.name} hat ${l.name} zurückgeholt.`, 'Trotzdem'));
 /* ---------- Anrufen ---------- */
 export async function waehle(l) {
-  if (l.sperre) return toast(`${l.name} steht auf der Sperrliste.`); if (!l.tel) return toast('Dieser Kunde hat keine Telefonnummer.');
+  if (l.sperre) return toast(`${l.name} steht auf der Sperrliste.`); if (!l.tel) return toast('Dieser Kunde hat keine Telefonnummer.'); if (!(await fernFrage(l))) return;
   if (an('ruhezeiten')) { const g = ruhezeit(A.s); if (g && !(await frage('Jetzt wirklich anrufen?', g, 'Trotzdem anrufen'))) return; }
   if (l.heuteAngerufen && !(l.rueckruf && tagDiff(l.rueckruf) <= 0) && !(await frage('Heute schon angerufen', `Du hast ${l.name} heute um ${fmt.t(l.letzterAnruf)} Uhr angerufen.`, 'Noch einmal anrufen'))) return;
   if (A.lauf) { A.lauf.start = Date.now(); A.lauf.fuer = l.id; }
@@ -78,12 +84,12 @@ export const terminEintrag = (l) => l.eintraege.find((e) => (e.typ === 'termin' 
 function nachTermin(l, am) {
   dialog({ titel: 'Termin steht', html: `<p><b>${esc(l.name)}</b>, ${esc(fmt.w(am))}, ${fmt.dj(am)} um ${fmt.t(am)} Uhr</p><div class="col g8">${l.wa ? knopf('Bestätigung per WhatsApp', 'nachrichtMit', { icon: 'message-circle', art: 'f', d: { id: l.id, art: 'wa', v: 'wa_bestaetigung' } }) : ''}${l.mail ? knopf('Bestätigung als Mail-Entwurf', 'nachrichtMit', { icon: 'mail', d: { id: l.id, art: 'mail', v: 'bestaetigung' } }) : ''}${G.an('kal') ? knopf('In Google Kalender eintragen', 'inKalender', { icon: 'calendar-plus', d: { id: l.id } }) : ''}${knopf('Kalender-Datei laden', 'icsDatei', { icon: 'download', d: { id: l.id } })}</div>`, fuss: knopf('Fertig', 'zu') });
 }
-const kalText = (l) => [l.tel && `Telefon: ${telSchoen(l.tel)}`, geldText(l)].filter(Boolean).join('\n'), geldText = (l) => [l.person, l.leistung, l.wert && euro(l.wert)].filter(Boolean).join(', ');
-akt.icsDatei = (d) => { const l = A.je[d.id], e = terminEintrag(l); laden('Termin.ics', ics({ id: e ? e.id : l.id + l.termin, von: l.termin, bis: l.termin + (+A.s.terminDauer || 30) * 6e4, titel: `Termin ${l.name}`, text: kalText(l) }), 'text/calendar'); };
+const kalText = (l) => ue([l.tel && `Telefon: ${telSchoen(l.tel)}`, geldText(l)].filter(Boolean).join('\n')), geldText = (l) => [l.person, l.leistung, l.wert && euro(l.wert)].filter(Boolean).join(', ');
+akt.icsDatei = (d) => { const l = A.je[d.id], e = terminEintrag(l); laden('Termin.ics', ics({ id: e ? e.id : l.id + l.termin, von: l.termin, bis: l.termin + (+A.s.terminDauer || 30) * 6e4, titel: ue(`Termin ${l.name}`), text: kalText(l) }), 'text/calendar'); };
 akt.inKalender = async (d, el) => {
   if (A.uebung) return toast('Im Übungsmodus wird nichts an Google geschickt.'); if (!G.bereit('kal')) return toast('Google ist nicht verbunden.', [['Verbinden', () => G.anmelden()]], 8000);
   const l = A.je[d.id], e = terminEintrag(l); if (el) el.disabled = true;
-  try { await G.terminAnlegen({ ref: e ? e.id : `${l.id}-${l.termin}`, k: l.id, titel: `Termin ${l.name}`, text: kalText(l), von: l.termin, bis: l.termin + (+A.s.terminDauer || 30) * 6e4 }); } catch (x) { if (el) el.disabled = false; throw x; }
+  try { await G.terminAnlegen({ ref: e ? e.id : `${l.id}-${l.termin}`, k: l.id, titel: ue(`Termin ${l.name}`), text: kalText(l), von: l.termin, bis: l.termin + (+A.s.terminDauer || 30) * 6e4 }); } catch (x) { if (el) el.disabled = false; throw x; }
   toast('Im Google Kalender eingetragen'); kalenderHolen();
 };
 export async function kalenderHolen() { if (!G.an('kal') || !G.bereit('kal') || A.uebung) return; try { A.gkal = await G.termine(+tagStart(), +plusTage(tagStart(), 21)); zeichne(); } catch (e) { if (e.code !== 'netz' && e.code !== 'login') toast(e.message); } }
@@ -95,7 +101,7 @@ export async function rueckrufeKalender() {
   try {
     const M_ = lokal.get('kalRR', {}), now = Date.now(), soll = {}; if (A.s.kalRueckruf) for (const l of A.L) if (l.rueckruf > now) soll[l.rueckrufId] = l;
     for (const id of Object.keys(M_)) if (!soll[id]) { if (+M_[id].split('|')[0] > now) await G.terminLoeschen('r-' + id); delete M_[id]; lokal.set('kalRR', M_); }
-    for (const [id, l] of Object.entries(soll).slice(0, 60)) { const t = (A.S.eintraege[id] || {}).t || '', m = [l.rueckruf, l.name, l.tel, t].join('|'); if (M_[id] === m) continue; await G.terminAnlegen({ ref: 'r-' + id, k: l.id, titel: `Rückruf ${l.name}`, text: [t, kalText(l)].filter(Boolean).join('\n'), von: l.rueckruf, bis: l.rueckruf + 15 * 6e4, rueckruf: true }); M_[id] = m; lokal.set('kalRR', M_); }
+    for (const [id, l] of Object.entries(soll).slice(0, 60)) { const t = (A.S.eintraege[id] || {}).t || '', m = [l.rueckruf, l.name, l.tel, t].join('|'); if (M_[id] === m) continue; await G.terminAnlegen({ ref: 'r-' + id, k: l.id, titel: ue(`Rückruf ${l.name}`), text: [t, kalText(l)].filter(Boolean).join('\n'), von: l.rueckruf, bis: l.rueckruf + 15 * 6e4, rueckruf: true }); M_[id] = m; lokal.set('kalRR', M_); }
   } catch (e) { if (e.code !== 'netz' && e.code !== 'login') toast(e.message); } finally { rrLauf = false; }
 }
 
@@ -104,7 +110,7 @@ export const waLink = (nr, text) => (/Android/i.test(navigator.userAgent) && ger
 export function vorschlag(l, art) {
   if (l.seq && l.seq.dran && l.seq.art === art && l.seq.vorlage) return l.seq.vorlage;
   const w = art === 'wa', p = w ? 'wa_' : ''; if (l.termin && l.termin < Date.now()) return p + 'verpasst'; if (l.termin) return p + (tagDiff(l.termin) === 1 ? 'erinnerung' : 'bestaetigung');
-  if (l.stufe === 'kein') return p + 'rueckhol'; if (l.stufe === 'angebot' || l.stufe === 'verhandlung') return w ? 'wa_angebot' : l.nachrichten.some((e) => e.vorlage === 'angebot') ? 'angebot_nach' : 'angebot'; if (l.stufe === 'fertig') return w ? 'wa_empfehlung' : 'gewonnen'; if (l.falsch && !w) return 'falsch'; if (l.fehl >= 3) return w ? 'wa_link' : 'nachfass'; if (l.erreicht && l.letzterKontakt < Date.now() - A.s.ruheTage * TAG && w) return 'wa_wecken'; if (l.fehl > 1 && w) return 'wa_grund'; if (!w && l.nachrichten.some((e) => e.typ === 'mail')) return 'nachfass'; return p + 'erst';
+  if (l.stufe === 'kein') return p + 'rueckhol'; if (l.stufe === 'angebot' || l.stufe === 'verhandlung') return w ? 'wa_angebot' : l.nachrichten.some((e) => e.vorlage === 'angebot') ? 'angebot_nach' : 'angebot'; if (l.stufe === 'fertig') return w ? 'wa_empfehlung' : 'gewonnen'; if (l.falsch && !w) return 'falsch'; if (l.fehl >= 3) return w ? 'wa_link' : 'nachfass'; if (l.erreicht && l.letzterKontakt < Date.now() - A.s.ruheTage * TAG && w) return 'wa_wecken'; if (l.fehl > 1 && w) return 'wa_grund'; if (!w && l.nachrichten.some((e) => e.typ === 'mail')) return 'nachfass'; return !w && l.ads && l.ads.status === 'ja' && ['ugc', 'video'].includes(A.s.beruf) ? 'erst_pitch' : p + 'erst';
 }
 export function nachricht(l, art, vid, o = {}) {
   if (l.sperre) return toast(`${l.name} steht auf der Sperrliste.`);
@@ -114,40 +120,45 @@ export function nachricht(l, art, vid, o = {}) {
   dialog({ titel: `${art === 'wa' ? 'WhatsApp' : 'Mail-Entwurf'} an ${l.name}`, breit: art === 'mail', html: `${wahl('n-v', 'Vorlage', [...(fav.length ? [['Favoriten', fav.map((x) => [x.id, x.name])]] : []), ...T.ANLAESSE.map((a) => [a, V.filter((x) => x.anlass === a && !x.fav).map((x) => [x.id, x.name])]).filter((x) => x[1].length)], v.id, { d: { c: 'nVorlage' } })}<div id="nd"></div>`,
     fuss: `${knopf('Kopieren', 'nKopieren', { icon: 'copy' })}${knopf(art === 'wa' ? 'In WhatsApp öffnen' : 'Entwurf öffnen', 'nOeffnen', { icon: art === 'wa' ? 'message-circle' : 'mail', art: gmail(art) ? '' : 'f' })}${gmail(art) ? knopf('Jetzt senden', 'nSenden', { icon: 'send', art: 'f' }) : ''}` }); nFuelle(v.id);
 }
+const beleg = () => (A.nd && A.nd.beleg && A.S.belege[A.nd.beleg]) || null, belegRaus = (id) => { const b = id && A.S.belege[id]; if (b && !b.x) setze('belege', { ...b, gesendet: Date.now() }); };
 const gmail = (art) => art === 'mail' && G.an('mail');
 wechsel.nVorlage = (v) => nFuelle(v);
 function nFuelle(vid) {
-  const l = A.je[A.nd.id], v = vorlagen().find((x) => x.id === vid); A.nd.v = v; const text = T.fuellen(v.text, l, A.s), betreff = T.fuellen(v.betreff, l, A.s), W = [];
-  const lu = T.luecken(`${v.betreff}\n${v.text}`, l, A.s); if (lu.length) W.push(`Hier fehlt etwas, der Text hat dort eine Lücke: ${lu.join(', ')}.`);
+  const l = A.je[A.nd.id], v = vorlagen().find((x) => x.id === vid); A.nd.v = v; const l2 = { ...l, idee: A.nd.idee, beleg: beleg() }, text = T.fuellen(v.text, l2, A.s), betreff = T.fuellen(v.betreff, l2, A.s), W = [];
+  const lu = T.luecken(`${v.betreff}\n${v.text}`, l2, A.s); if (lu.length) W.push(`Hier fehlt etwas, der Text hat dort eine Lücke: ${lu.join(', ')}.`);
   const letzte = l.nachrichten.find((e) => e.ts > Date.now() - 14 * TAG); if (letzte && an('doppelt')) W.push(`Du hast ${gleicherTag(letzte.ts, Date.now()) ? 'heute' : `am ${fmt.d(letzte.ts)}`} schon ${letzte.typ === 'wa' ? 'eine WhatsApp' : 'eine Mail'} geschickt.`);
   const n = gesendetHeute(A.S); if (n >= A.s.nachrichtenLimit) W.push(`Heute sind schon ${n} Nachrichten raus. Dein Limit ist ${A.s.nachrichtenLimit}.`);
   if (gmail(A.nd.art) && !A.uebung && !G.bereit('mail')) W.push('Gmail ist gerade nicht verbunden. Verbinde es in den Einstellungen unter „Mails verschicken“ oder nimm den Entwurf.');
+  if (M.fern(l)) W.push(l.team.dran === 'du' ? `${l.team.name} arbeitet gerade mit diesem Lead.` : `${l.team.name} hat diesen Lead zurückgeholt.`);
   if (l.stufe === 'kein' && l.eintraege.some((e) => /keine anrufe|nicht mehr|kein kontakt/i.test(e.t || ''))) W.push('Dieser Kunde wollte keinen Kontakt mehr.');
-  $('#nd').innerHTML = `<div class="col g14">${W.map((w) => `<div class="banner"><span>${esc(w)}</span></div>`).join('')}${A.nd.art === 'mail' ? feld('n-b', 'Betreff', betreff) : ''}${feld('n-t', 'Text', text, { zeilen: A.nd.art === 'mail' ? 13 : 7 })}${an('rechtshinweis') && ['Erstkontakt', 'Nachfassen', 'Rückhol'].includes(v.anlass) && !l.geantwortet ? '<p class="mu sm">Werbung per E-Mail oder WhatsApp braucht in Deutschland vorher eine Einwilligung (§ 7 UWG), auch bei Firmen. Ein Anruf ist erlaubt, wenn du ein mutmaßliches Interesse begründen kannst.</p>' : ''}</div>`;
+  $('#nd').innerHTML = `<div class="col g14">${W.map((w) => `<div class="banner"><span>${esc(w)}</span></div>`).join('')}${A.nd.art === 'mail' ? feld('n-b', 'Betreff', betreff) : ''}${l2.beleg ? `<div class="banner i"><span>Anhang: ${esc(dateiname(l2.beleg))}</span>${knopf('Ansehen', 'belegPdf', { icon: 'download', art: 'k', d: { id: l2.beleg.id } })}</div>` : ''}${feld('n-t', 'Text', text, { zeilen: A.nd.art === 'mail' ? 13 : 7 })}${A.nd.art === 'mail' ? `<div class="chips">${A.s.pakete.length ? knopf('Pakete einfügen', 'nEin', { icon: 'plus', art: 'k', d: { w: 'pakete' } }) : ''}${an('ugc') ? knopf('Video-Idee einfügen', 'nEin', { icon: 'lightbulb', art: 'k', d: { w: 'idee' } }) : ''}</div>` : ''}${an('rechtshinweis') && ['Erstkontakt', 'Nachfassen', 'Rückhol'].includes(v.anlass) && !l.geantwortet ? '<p class="mu sm">Werbung per E-Mail oder WhatsApp braucht in Deutschland vorher eine Einwilligung (§ 7 UWG), auch bei Firmen. Ein Anruf ist erlaubt, wenn du ein mutmaßliches Interesse begründen kannst.</p>' : ''}</div>`;
 }
+/* Bausteine kommen vor den Gruß, sonst ans Ende */
+export function vorGruss(t, neu) { const i = t.search(/\n\s*\n(?=(Viele|Beste|Herzliche|Liebe|Mit freundlichen|Kind|Best|Many)\b[^\n]*\n)/); return i < 0 ? `${t.trimEnd()}\n\n${neu}` : `${t.slice(0, i)}\n\n${neu}${t.slice(i)}`; }
+akt.nEin = (d) => { const e = $('#n-t'), l = A.je[A.nd.id], neuT = d.w === 'pakete' ? T.paketText(A.s) : (() => { A.nd.ir = (A.nd.ir ?? -1) + 1; const L = ideen(l, Math.floor(A.nd.ir / 3), A.s.sprache === 'en'), x = L[A.nd.ir % L.length]; return `${x.titel}: ${x.text}`; })(); if (e.value.includes(neuT)) return toast('Das steht schon in der Mail.'); e.value = vorGruss(e.value, neuT); e.focus(); };
 const nText = () => ({ b: $('#n-b') ? $('#n-b').value : '', t: $('#n-t').value });
 akt.nKopieren = async () => { const { b, t } = nText(); if (await kopieren(b ? `${b}\n\n${t}` : t, '')) nGesendet('Text kopiert.'); };
 akt.nOeffnen = () => {
   const l = A.je[A.nd.id], { b, t } = nText(); if (/\{\{?\s*[a-z_]+\s*\}?\}/.test(b + t)) return toast('Im Text ist noch ein Platzhalter offen.');
   if (A.uebung) return nGesendet('Übungsmodus: Es wurde nichts geöffnet.');
   const url = A.nd.art === 'wa' ? waLink(l.wa, t) : `mailto:${encodeURIComponent(l.mail).replace(/%40/g, '@')}?subject=${encodeURIComponent(b)}&body=${encodeURIComponent(t.replace(/\n/g, '\r\n'))}`;
-  oeffnen(url, A.nd.art === 'wa' && !url.startsWith('intent')); nGesendet(A.nd.art === 'wa' ? 'WhatsApp ist offen, dort auf Senden tippen.' : 'Der Entwurf ist offen, dort auf Senden klicken.');
+  const bl = beleg(); if (bl) laden(dateiname(bl), pdf(bl), 'application/pdf'); oeffnen(url, A.nd.art === 'wa' && !url.startsWith('intent')); nGesendet(A.nd.art === 'wa' ? 'WhatsApp ist offen, dort auf Senden tippen.' : bl ? `Der Entwurf ist offen. Zieh die Datei „${dateiname(bl)}“ aus deinen Downloads in die Mail und klick dort auf Senden.` : 'Der Entwurf ist offen, dort auf Senden klicken.');
 };
 /* Direkt über Gmail: ein Klick, eine Mail. Danach steht sie von selbst im Verlauf. */
 akt.nSenden = async (d, el) => {
   const nd = A.nd, l = A.je[nd.id], { b, t } = nText(), lim = +A.s.nachrichtenLimit || 50; if (!b.trim()) throw new Error('Der Betreff fehlt.'); if (!t.trim()) throw new Error('Der Text ist leer.'); if (/\{\{?\s*[a-z_]+\s*\}?\}/.test(b + t)) return toast('Im Text ist noch ein Platzhalter offen.');
   if (gesendetHeute(A.S) >= lim && !nd.trotz) { nd.trotz = true; return toast(`Dein Tageslimit von ${lim} ist erreicht. Klick noch einmal, wenn du trotzdem senden willst.`, [], 6000); }
-  if (!A.uebung) { if (!G.bereit('mail')) return toast('Gmail ist nicht verbunden.', [['Verbinden', () => G.anmelden()]], 8000); el.disabled = true; try { await G.mailSenden({ an: l.mail, betreff: b, text: t }); } catch (x) { el.disabled = false; throw x; } }
-  if (A.nd === nd) schliessen(); neuerEintrag(l.id, { typ: 'mail', vorlage: nd.v.id, t: `E-Mail gesendet: ${b.trim()}` }); neu(); toast(A.uebung ? 'Übungsmodus: Es wurde nichts gesendet.' : `Mail an ${l.name} ist raus`); if (nd.danach) nd.danach(true);
+  if (!A.uebung) { if (!G.bereit('mail')) return toast('Gmail ist nicht verbunden.', [['Verbinden', () => G.anmelden()]], 8000); el.disabled = true; try { const bl = beleg(); await G.mailSenden({ an: l.mail, betreff: b, text: t, ...(bl ? { anhang: { name: dateiname(bl), typ: 'application/pdf', bytes: pdf(bl) } } : {}) }); } catch (x) { el.disabled = false; throw x; } }
+  if (A.nd === nd) schliessen(); neuerEintrag(l.id, { typ: 'mail', vorlage: nd.v.id, t: `E-Mail gesendet: ${b.trim()}` }); belegRaus(nd.beleg); neu(); toast(A.uebung ? 'Übungsmodus: Es wurde nichts gesendet.' : `Mail an ${l.name} ist raus`); if (nd.danach) nd.danach(true);
 };
 /* Erst nach der Bestätigung zählt es als gesendet */
 function nGesendet(hinweis) {
-  const { id, art, v, danach } = A.nd, l = A.je[id];
+  const { id, art, v, danach, beleg: bId } = A.nd, l = A.je[id];
   dialog({ titel: 'Hast du es abgeschickt?', html: `<p>${esc(hinweis)}</p><p class="mu">Bei „Ja“ merkt sich die App die Nachricht bei ${esc(l.name)}.</p>`, fuss: knopf('Nein', danach ? 'nNein' : 'zu') + knopf('Ja, abgeschickt', 'nJa', { art: 'f', icon: 'check' }) });
-  A.nj = () => { schliessen(); tu(() => neuerEintrag(id, { typ: art, vorlage: v.id, t: `${art === 'wa' ? 'WhatsApp' : 'E-Mail'} geschickt: ${v.name}.` }), 'Gemerkt'); if (danach) danach(true); }; A.nn = () => { schliessen(); if (danach) danach(false); };
+  A.nj = () => { schliessen(); tu(() => { neuerEintrag(id, { typ: art, vorlage: v.id, t: `${art === 'wa' ? 'WhatsApp' : 'E-Mail'} geschickt: ${v.name}.` }); belegRaus(bId); }, 'Gemerkt'); if (danach) danach(true); }; A.nn = () => { schliessen(); if (danach) danach(false); };
 }
 akt.nJa = () => A.nj(); akt.nNein = () => A.nn();
-akt.wa = (d) => nachricht(A.je[d.id], 'wa', d.v); akt.mail = (d) => nachricht(A.je[d.id], 'mail', d.v); akt.nachrichtMit = (d) => nachricht(A.je[d.id], d.art, d.v);
+akt.wa = (d) => nachricht(A.je[d.id], 'wa', d.v); akt.mail = (d) => nachricht(A.je[d.id], 'mail', d.v, d.idee ? { idee: d.idee } : {}); akt.nachrichtMit = (d) => nachricht(A.je[d.id], d.art, d.v);
 
 /* ---------- Notizen, Aufgaben, Sonstiges am Kunden ---------- */
 tippen.entwurf = (v, d) => { A.entwurf[d.id] = v; };
@@ -194,6 +205,6 @@ wechsel.aufgabeFertig = (v, d) => tu(() => setze('aufgaben', { ...A.S.aufgaben[d
 export const aufgabenZeile = (a, name) => `<label class="row" style="padding:10px 18px;border-top:1px solid var(--ln)"><input type="checkbox" data-c="aufgabeFertig" data-id="${esc(a.id)}"${a.fertig ? ' checked' : ''}><span class="f1"><b>${esc(a.t)}</b>${name && A.je[a.k] ? `<br><span class="mu sm">${esc(A.je[a.k].name)}</span>` : ''}</span>${a.am ? `<span class="sm ${tagDiff(a.am) < 0 ? 'warn' : 'mu'}">${tagDiff(a.am) === 0 ? 'heute' : fmt.d(a.am)}</span>` : ''}</label>`;
 
 /* Texte zum Weitergeben */
-export function uebergabe(l) { return [`Firma: ${l.name}`, l.person && `Ansprechpartner: ${l.person}`, `Stufe: ${l.status}`, l.tel && `Telefon: ${telSchoen(l.tel)}`, l.mail && `E-Mail: ${l.mail}`, l.web && `Website: ${l.web}`, l.leistung && `Leistung: ${l.leistung}`, l.wert && `Deal-Wert: ${euro(l.wert)}`, l.termin && `Termin: ${terminText(l.termin).replace(/^am /, '')}`, l.rueckruf && `Rückruf: ${terminText(l.rueckruf).replace(/^am /, '')}`, l.entscheider && `Entscheidet mit: ${l.entscheider}`, '', 'Zuletzt:', ...l.eintraege.slice(0, 8).map((e) => `${fmt.d(e.ts)} ${M.eintragText(e)}`)].filter((x) => x !== false && x !== '' && x != null).join('\n'); }
+export function uebergabe(l) { return [`Firma: ${l.name}`, l.person && `Ansprechpartner: ${l.person}`, `Stufe: ${l.status}`, l.tel && `Telefon: ${telSchoen(l.tel)}`, l.mail && `E-Mail: ${l.mail}`, l.web && `Website: ${l.web}`, l.leistung && `Leistung: ${l.leistung}`, l.wert && `Deal-Wert: ${euro(l.wert)}`, l.termin && `Termin: ${ohneAm(terminText(l.termin))}`, l.rueckruf && `Rückruf: ${ohneAm(terminText(l.rueckruf))}`, l.entscheider && `Entscheidet mit: ${l.entscheider}`, '', 'Zuletzt:', ...l.eintraege.slice(0, 8).map((e) => `${fmt.d(e.ts)} ${M.eintragText(e)}`)].filter((x) => x !== false && x !== '' && x != null).map(ue).join('\n'); }
 akt.uebergabe = (d) => kopieren(uebergabe(A.je[d.id]), 'Übergabe kopiert');
 akt.kopie = (d) => kopieren(d.t, d.m || 'Kopiert');

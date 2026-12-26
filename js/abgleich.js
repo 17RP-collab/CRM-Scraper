@@ -3,6 +3,7 @@ import { zusammen, zurueckholen, SAMMLUNGEN } from './kern/modell.js';
 import { dateiPacken, dateiLesen, b64, ausB64, zufall } from './krypto.js';
 import { geheim, lokal, dokLesen, dokWeg } from './speicher.js';
 import { tagKey } from './kern/zeit.js';
+import { behalte } from './kern/datei.js';
 import * as G from './google.js';
 /* Nur eigene Dateien. Eine andere App mit derselben Client-ID darf im gleichen Ordner liegen. */
 const dateien = async () => (await G.dateien()).filter((f) => f.name.startsWith('crm-'));
@@ -21,11 +22,11 @@ function einlesen(S, j) {
   const n = zusammen(S, j.data), a = lokal.get('andere', {}); if (j.ger !== geraet().id) { a[j.ger] = { name: String(j.name).slice(0, 30), art: j.art, ts: j.ts }; lokal.set('andere', a); } return n;
 }
 export async function ausDatei(S, u8) { const k = await schluesselHolen(); if (!k) throw new Error('Koppel dieses Gerät zuerst mit dem anderen.'); return einlesen(S, await dateiLesen(k, u8)); }
-/* jede Woche eine verschlüsselte Sicherung, die letzten vier bleiben */
+/* jeden Tag eine verschlüsselte Sicherung. Die letzten sieben bleiben, davor je Woche eine für vier Wochen. */
 const SICH = /^crm-sicherung-(\d{4}-\d\d-\d\d)\.lcc$/, nachDatum = (L) => L.filter((f) => SICH.test(f.name)).sort((a, b) => (a.name < b.name ? 1 : -1));
-async function wochenSicherung(S, k, liste) {
-  const da = nachDatum(liste); if (!Object.values(S.kunden).some((x) => !x.x) || (da[0] && Date.now() - +new Date(SICH.exec(da[0].name)[1] + 'T00:00') < 7 * 864e5)) { if (da[0]) lokal.set('sicherDrive', SICH.exec(da[0].name)[1]); return; }
-  await G.ablegen(`crm-sicherung-${tagKey()}.lcc`, await dateiPacken(k, paket(S))); lokal.set('sicherDrive', tagKey()); for (const f of da.slice(3)) await G.entfernen(f.id);
+async function tagesSicherung(S, k, liste) {
+  const da = nachDatum(liste); if (!Object.values(S.kunden).some((x) => !x.x) || (da[0] && SICH.exec(da[0].name)[1] >= tagKey())) { if (da[0]) lokal.set('sicherDrive', SICH.exec(da[0].name)[1]); return; }
+  await G.ablegen(`crm-sicherung-${tagKey()}.lcc`, await dateiPacken(k, paket(S))); lokal.set('sicherDrive', tagKey()); const tag = (f) => SICH.exec(f.name)[1], b = behalte([tagKey(), ...da.map(tag)]); for (const f of da) if (!b.has(tag(f))) await G.entfernen(f.id);
 }
 export const sicherungen = async () => nachDatum(await dateien()).map((f) => ({ id: f.id, tag: SICH.exec(f.name)[1] }));
 export async function sicherungHolen(S, id) { const k = await schluesselHolen(); if (!k) throw new Error('Koppel dieses Gerät zuerst mit dem anderen.'); const j = await dateiLesen(k, await G.holen(id)); if (!j || j.v !== 1 || !j.data) throw new Error('Diese Sicherung stammt aus einer neueren Version. Bitte die App neu laden.'); return zurueckholen(S, j.data); }
@@ -54,7 +55,7 @@ export function drive(S, geaendert, sichern = true) {
     }
     const da = liste.filter((f) => f.name === meine);
     if (geaendert || !da.length || neu) await G.ablegen(meine, await dateiPacken(k, paket(S)), da[0] && da[0].id);
-    let gesichert = true; if (sichern) try { await wochenSicherung(S, k, liste); } catch { gesichert = false; /* beim nächsten Mal */ }
+    let gesichert = true; if (sichern) try { await tagesSicherung(S, k, liste); } catch { gesichert = false; /* beim nächsten Mal */ }
     try { await dokumente(S, k, liste); } catch (e) { if (e.code === 'login') throw e; /* beim nächsten Mal */ }
     lokal.set('stand', stand); lokal.set('driveTs', Date.now()); return { neu, fremd, gesichert };
   })().finally(() => { laeuft = null; });

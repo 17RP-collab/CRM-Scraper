@@ -1,5 +1,6 @@
 /* Website-Check, Google-Profil-Check und Google-Ads: aus Rohdaten werden Gesprächsaufhänger. Nur, was belegt ist. */
 import { host } from './ads.js';
+import { sprache } from './zeit.js';
 const txt = (v, n) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n) : ''), zahl = (v, max) => { const n = Math.round(+v); return Number.isFinite(n) && n > 0 ? Math.min(n, max) : 0; };
 /* Was die Firma verkauft. Die Wörter dazu sucht web-lesen.js auf der Startseite. */
 export const WAREN = { kleidung: 'Kleidung', schuhe: 'Schuhe', flaschen: 'Trinkflaschen', messer: 'Messer', zelte: 'Zelte und Schlafsäcke', rucksack: 'Rucksäcke', camping: 'Campingbedarf', survival: 'Survival und Bushcraft', klettern: 'Kletterausrüstung', angeln: 'Angelbedarf', jagd: 'Jagdbedarf', rad: 'Fahrräder', licht: 'Stirn- und Taschenlampen' };
@@ -13,7 +14,7 @@ export function webMaengel(p, now = new Date()) {
   if (!p) return []; const L = [], plus = (g, t) => L.push([g, t]), voll = !p.leer;
   if (!p.https) plus(3, 'Kein HTTPS, der Browser zeigt „Nicht sicher“'); if (!p.mobil) plus(3, 'Nicht für Handys angepasst');
   if (voll && !p.impressum) plus(3, 'Kein Impressum gefunden'); if (voll && !p.daten) plus(2, 'Keine Datenschutzerklärung gefunden');
-  if (p.jahr && now.getFullYear() - p.jahr >= 3) plus(2, `Copyright steht noch auf ${p.jahr}`); if (!p.titel) plus(2, 'Kein Seitentitel für Google'); if (!p.beschr) plus(1, 'Keine Beschreibung für die Google-Suche'); if (p.ms > 4000) plus(2, `Lädt langsam, ${(p.ms / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 })} Sekunden`);
+  if (p.jahr && now.getFullYear() - p.jahr >= 3) plus(2, `Copyright steht noch auf ${p.jahr}`); if (!p.titel) plus(2, 'Kein Seitentitel für Google'); if (!p.beschr) plus(1, 'Keine Beschreibung für die Google-Suche'); if (p.ms > 4000) plus(2, `Lädt langsam, ${(p.ms / 1000).toLocaleString(sprache.ort, { maximumFractionDigits: 1 })} Sekunden`);
   return L.sort((a, b) => b[0] - a[0]);
 }
 export const webGut = (p) => (p ? [p.system && `gebaut mit ${p.system}`, p.shop && 'Online-Shop', p.ware && p.ware.length && `verkauft ${warenText(p)}`, p.termin && 'Online-Termine', p.formular && 'Formular auf der Startseite', p.analyse && 'Besucherzählung', p.pixel && 'Facebook-Pixel'].filter(Boolean) : []);
@@ -22,7 +23,7 @@ export const merkmale = (T) => ({ zeiten: T.some((t) => t.zeiten && t.zeiten.len
 export function profilMaengel(t, hat) {
   if (!t.voll || t.zu) return []; const L = [], plus = (g, x) => L.push([g, x]);
   if (t.frei) plus(3, 'Google-Profil ist noch nicht beansprucht'); if (!t.web) plus(3, t.social && Object.keys(t.social).length ? 'Im Google-Profil steht nur Social Media statt einer Website' : 'Keine Website im Google-Profil'); if (!t.tel) plus(2, 'Keine Telefonnummer im Google-Profil'); if (hat.zeiten && !t.zeiten.length) plus(2, 'Keine Öffnungszeiten eingetragen');
-  if (hat.fotos && t.fotos != null && t.fotos < 10) plus(2, t.fotos ? `Nur ${t.fotos} ${t.fotos === 1 ? 'Foto' : 'Fotos'}` : 'Keine Fotos'); if (hat.beschr && !t.beschr) plus(1, 'Keine Beschreibung im Google-Profil'); if (!t.bewertungen) plus(2, 'Noch keine Bewertungen'); else if (t.bewertungen < 20) plus(1, `Erst ${t.bewertungen} Bewertungen`); if (t.sterne && t.sterne < 4) plus(2, `Nur ${t.sterne.toLocaleString('de-DE')} Sterne`);
+  if (hat.fotos && t.fotos != null && t.fotos < 10) plus(2, t.fotos ? `Nur ${t.fotos} ${t.fotos === 1 ? 'Foto' : 'Fotos'}` : 'Keine Fotos'); if (hat.beschr && !t.beschr) plus(1, 'Keine Beschreibung im Google-Profil'); if (!t.bewertungen) plus(2, 'Noch keine Bewertungen'); else if (t.bewertungen < 20) plus(1, `Erst ${t.bewertungen} Bewertungen`); if (t.sterne && t.sterne < 4) plus(2, `Nur ${t.sterne.toLocaleString(sprache.ort)} Sterne`);
   return L.sort((a, b) => b[0] - a[0]);
 }
 /* Google-Ads: Das Transparenzcenter zeigt auch alte Anzeigen. Aktiv heißt: in den letzten 14 Tagen gezeigt. */

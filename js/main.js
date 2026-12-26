@@ -1,23 +1,28 @@
 /* Start der App */
 import * as M from './kern/modell.js';
 import { suche } from './kern/suche.js';
+import { fremd } from './kern/team.js';
 import { gleicherTag, wann, fmt, tagStart, plusTage, istFrei, tagKey } from './kern/zeit.js';
 import { ohneAntwort } from './kern/statistik.js';
 import * as Sp from './speicher.js';
+import { spracheLaden, ue } from './sprache.js';
 import * as G from './google.js';
 import * as Ab from './abgleich.js';
 import { A, INNEN, $, esc, I, knopf, feld, kopf, seiten, akt, tippen, formular, haken, ger, aussehen, ausAdresse, zeichne, neu, rechne, geh, dialog, schliessen, toast, lauschen, rahmenTeile, zeitText, nurSichern, sichernJetzt, gerSetzen, THEMEN } from './ui/app.js';
 import { kalenderHolen, rueckrufeKalender } from './ui/aktionen.js';
+import { teamAbgleich, teamBald, teamNeu, teamWeiter } from './ui/s-team.js';
+import { sichernOrdner } from './ui/s-einstellungen.js';
 import './ui/s-heute.js';
 import { takt } from './ui/s-anrufen.js';
+import { antwortenHolen } from './antworten.js';
 import { alsApp, installHilfe } from './ui/installieren.js';
-import { ausAddon, scraperStart, scLaeuft } from './scraper.js';
-import './ui/s-formular.js'; import './ui/s-kunden.js'; import './ui/s-import.js'; import './ui/s-kunde.js'; import './ui/s-pipeline.js'; import './ui/s-termine.js'; import './ui/s-vorlagen.js'; import './ui/s-anschreiben.js'; import './ui/s-ads.js'; import './ui/s-scrapen.js'; import './ui/s-auswertung.js'; import './ui/s-einstellungen.js';
+import { ausAddon, scraperStart, scLaeuft, vonSelbst } from './scraper.js';
+import './ui/s-formular.js'; import './ui/s-kunden.js'; import './ui/s-import.js'; import './ui/s-kunde.js'; import './ui/s-pipeline.js'; import './ui/s-termine.js'; import './ui/s-vorlagen.js'; import './ui/s-anschreiben.js'; import './ui/s-ads.js'; import './ui/s-scrapen.js'; import './ui/s-auswertung.js'; import './ui/s-belege.js'; import './ui/s-einstellungen.js';
 
 /* ---------- Rahmen ---------- */
-const NAV = [['scrapen', 'map-pin', 'Scrapen'], ['heute', 'house', 'Heute'], ['triage', 'list-checks', 'Triage'], ['anrufen', 'phone', 'Anrufen'], ['kunden', 'users', 'Kunden'], ['pipeline', 'columns-3', 'Pipeline'], ['termine', 'calendar', 'Termine'], ['vorlagen', 'file-text', 'Vorlagen'], ['anschreiben', 'send', 'Anschreiben'], ['ads', 'megaphone', 'Ads'], ['auswertung', 'chart-no-axes-column', 'Auswertung']];
-const nav = () => NAV.filter(([k]) => !A.s.aus[k] || !['triage', 'pipeline', 'anschreiben', 'ads', 'auswertung'].includes(k));
-const zahl = (k) => { const n = { triage: () => A.L.filter((l) => l.triage.p === 'jetzt').length, anrufen: () => M.anrufListe(A.L).length, kunden: () => A.L.filter((l) => !M.zu(l)).length, termine: () => A.L.filter((l) => l.termin && gleicherTag(l.termin, Date.now())).length }[k]; return (n && n()) || ''; };
+const NAV = [['scrapen', 'map-pin', 'Scrapen'], ['heute', 'house', 'Heute'], ['triage', 'list-checks', 'Triage'], ['anrufen', 'phone', 'Anrufen'], ['kunden', 'users', 'Kunden'], ['team', 'forward', 'Team'], ['pipeline', 'columns-3', 'Pipeline'], ['termine', 'calendar', 'Termine'], ['vorlagen', 'file-text', 'Vorlagen'], ['anschreiben', 'send', 'Anschreiben'], ['ads', 'megaphone', 'Ads'], ['belege', 'receipt', 'Rechnungen'], ['auswertung', 'chart-no-axes-column', 'Auswertung']];
+const nav = () => NAV.filter(([k]) => !A.s.aus[k] || !['team', 'triage', 'pipeline', 'anschreiben', 'ads', 'belege', 'auswertung'].includes(k));
+const zahl = (k) => { const n = { triage: () => A.L.filter((l) => l.triage.p === 'jetzt').length, anrufen: () => M.anrufListe(A.L).length, kunden: () => A.L.filter((l) => !M.zu(l) && !fremd(l)).length, team: teamNeu, termine: () => A.L.filter((l) => l.termin && gleicherTag(l.termin, Date.now())).length }[k]; return (n && n()) || ''; };
 const aktiv = (k) => A.seite === k || (k === 'kunden' && ['kunde', 'kundendaten'].includes(A.seite));
 const link = (k, i, t, n = '') => `<a class="nav" href="#/${k}"${aktiv(k) ? ' aria-current="page"' : ''}>${I(i)}${t}${n ? `<b>${n}</b>` : ''}</a>`;
 const instKnopf = () => (alsApp() ? '' : `<div style="padding:0 0 8px"><button class="btn" data-a="installieren" style="width:100%;background:var(--sf);border:1px solid var(--ln);justify-content:center">${I('download', 18)}Als App installieren</button></div>`);
@@ -30,7 +35,7 @@ seiten.mehrseite = { titel: () => 'Mehr', html: () => { const g = G.konf(); retu
 
 /* ---------- Abgleich ---------- */
 let st = 0;
-haken.geaendert = () => { clearTimeout(st); st = setTimeout(() => abgleichen(), 6000); clearTimeout(et); et = setTimeout(() => { erinnerungen(); rueckrufeKalender(); }, 1500); };
+haken.geaendert = () => { teamBald(); clearTimeout(st); st = setTimeout(() => abgleichen(), 6000); clearTimeout(et); et = setTimeout(() => { erinnerungen(); rueckrufeKalender(); }, 1500); };
 export async function abgleichen(laut) {
   if (laut && A.uebung) return toast('Beende zuerst den Übungsmodus.');
   if (A.uebung || !A.S || !G.an('drive') || !G.bereit('drive') || A.sync) return; if (!navigator.onLine) { if (laut) toast('Kein Internet. Der Abgleich läuft, sobald du wieder online bist.'); return; }
@@ -43,17 +48,17 @@ akt.jetztAbgleichen = () => abgleichen(true);
 const senden = (o) => window.postMessage({ lcc: 'app', ...o }, location.origin);
 addEventListener('message', (e) => {
   if (e.source !== window || e.origin !== location.origin || !e.data || e.data.lcc !== 'addon') return; const d = e.data;
-  if (d.art === 'hallo') { const neuDa = !A.addon, w = !!d.web; A.addon = String(d.version || '1').slice(0, 12); if (A.S) { if (!d.antwort) senden({ art: 'bereit' }); if (neuDa || w !== A.addonWeb) { A.addonWeb = w; if (!$('#dlg').open) zeichne(); if (neuDa) erinnerungen(); } } A.addonWeb = w; return; }
+  if (d.art === 'hallo') { const neuDa = !A.addon, w = !!d.web; A.addon = String(d.version || '1').slice(0, 12); if (A.S) { if (!d.antwort) senden({ art: 'bereit' }); if (neuDa || w !== A.addonWeb) { A.addonWeb = w; if (!$('#dlg').open) zeichne(); if (neuDa) { erinnerungen(); vonSelbst(); } } } A.addonWeb = w; return; }
   if (A.S && !A.uebung) ausAddon(d);
 });
 akt.thema = () => { const i = THEMEN.findIndex(([k]) => k === ger().thema); gerSetzen({ thema: THEMEN[(i + 1) % THEMEN.length][0] }); zeichne(); };
 let et = 0;
-function erinnerungen() { if (!A.addon || A.uebung) return; const now = Date.now(), L = []; for (const l of A.L) { if (l.termin > now) L.push({ id: 't' + l.id, ts: l.termin - 15 * 6e4, titel: `Termin um ${wann(l.termin).split(' ').pop()} Uhr`, text: l.name }); if (l.rueckruf > now) L.push({ id: 'r' + l.id, ts: l.rueckruf, titel: 'Rückruf fällig', text: l.name }); } senden({ art: 'erinnerungen', liste: L.filter((x) => x.ts > now && x.ts < now + 14 * 864e5).slice(0, 100), morgen: A.s.aus.morgen ? null : morgenMeldung(now) }); }
+function erinnerungen() { if (!A.addon || A.uebung) return; const now = Date.now(), L = []; for (const l of A.L) { if (l.termin > now) L.push({ id: 't' + l.id, ts: l.termin - 15 * 6e4, titel: ue(`Termin um ${wann(l.termin).split(' ').pop()} Uhr`), text: l.name }); if (l.rueckruf > now) L.push({ id: 'r' + l.id, ts: l.rueckruf, titel: ue('Rückruf fällig'), text: l.name }); } senden({ art: 'erinnerungen', sprache: ger().sprache === 'en' ? 'en' : 'de', liste: L.filter((x) => x.ts > now && x.ts < now + 14 * 864e5).slice(0, 100), morgen: A.s.aus.morgen ? null : morgenMeldung(now) }); }
 /* Überblick für die nächsten Tage, nur Zahlen und Uhrzeiten, keine Namen. Das Add-on zeigt ihn morgens, auch wenn die App zu ist. */
 function morgenMeldung(now) {
   const still = A.s.aus.antwort ? 0 : ohneAntwort(A.L, A.s.antwortTage).length, tage = {}, z = (n, e, m) => (n ? `${n} ${n === 1 ? e : m}` : '');
   for (let i = 0; i < 8; i++) { const d = plusTage(tagStart(now), i); if (istFrei(d)) continue; const te = A.L.filter((l) => l.termin && gleicherTag(l.termin, d)).sort((a, b) => a.termin - b.termin), rr = A.L.filter((l) => l.rueckruf && (gleicherTag(l.rueckruf, d) || (l.rueckruf < +d))).length, au = M.offeneAufgaben(A.S).filter((a) => a.am && (gleicherTag(a.am, d) || a.am < +d)).length, neu_ = A.L.filter((l) => l.stufe === 'neu' && !l.versuche && l.tel).length;
-    tage[tagKey(d)] = [te.length && `${z(te.length, 'Termin', 'Termine')}, ${te.length === 1 ? '' : 'der erste '}um ${fmt.t(te[0].termin)} Uhr`, z(rr, 'Rückruf', 'Rückrufe'), z(au, 'Aufgabe', 'Aufgaben'), z(neu_, 'neuer Kunde ohne Anruf', 'neue Kunden ohne Anruf'), still && `${still} ohne Antwort auf deine Nachricht`].filter(Boolean).join('. ') || 'Keine Termine und keine Rückrufe.'; }
+    tage[tagKey(d)] = [te.length && `${z(te.length, 'Termin', 'Termine')}, ${te.length === 1 ? '' : 'der erste '}um ${fmt.t(te[0].termin)} Uhr`, z(rr, 'Rückruf', 'Rückrufe'), z(au, 'Aufgabe', 'Aufgaben'), z(neu_, 'neuer Kunde ohne Anruf', 'neue Kunden ohne Anruf'), still && `${still} ohne Antwort auf deine Nachricht`].filter(Boolean).map(ue).join('. ') || ue('Keine Termine und keine Rückrufe.'); }
   return { um: /^\d\d:\d\d$/.test(A.s.morgenUm) ? A.s.morgenUm : '08:30', tage };
 }
 
@@ -95,21 +100,25 @@ function wiederVerbinden() {
 }
 
 /* ---------- Start ---------- */
+let tk = 0;
+/* Nach der Dateiauswahl fürs Team fehlt noch die normale Anmeldung */
+function googleWeiter() { const t = sessionStorage.getItem('lcc.teamNach'); if (!t) return false; sessionStorage.removeItem('lcc.teamNach'); if (A.meldung || (G.bereit('datei') && !G.noetig())) return false; sessionStorage.setItem('lcc.weg', '#/team/' + encodeURIComponent(t)); return G.anmelden(); }
 async function los() {
   const S = await Sp.laden(); A.entwurf = (await Sp.geheim.get('entwurf').catch(() => null)) || {}; A.S = S; /* erst setzen, wenn gleich danach gerechnet wird */ ent = JSON.stringify(A.entwurf); A.geaendert = !!Sp.lokal.get('geaendert'); rechne(); $('#app').hidden = false; ausAdresse();
-  if (A.meldung) toast(A.meldung, [], 8000); if (A.koppelCode) akt.koppelnDialog(); else if (A.instZeigen) installHilfe(); A.instZeigen = false;
-  senden({ art: 'bereit' }); G.kontoMerken(); abgleichen(); kalenderHolen(); rueckrufeKalender(); erinnerungen(); scraperStart(senden); setInterval(takt, 1000); setInterval(() => { entwurfSichern(); sperrePruefen(); }, 5000); setInterval(() => { if (!document.hidden) { abgleichen(); if (!A.lauf && !scLaeuft() && !$('#dlg').open && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) neu(); } }, 18e4);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { entwurfSichern(); if (A.geaendert) abgleichen(); } else { sperrePruefen(); if (!wiederVerbinden()) abgleichen(); } }); addEventListener('online', () => abgleichen());
+  if (A.meldung) toast(A.meldung, [], 8000); if (A.koppelCode) akt.koppelnDialog(); else if (A.teamCode) akt.teamCode(); else if (A.instZeigen) installHilfe(); A.instZeigen = false;
+  senden({ art: 'bereit' }); G.kontoMerken(); if (googleWeiter()) return; abgleichen(); teamWeiter(); teamAbgleich(); antwortenHolen(); setInterval(() => { if (!document.hidden) antwortenHolen(); }, 3e5); sichernOrdner(); kalenderHolen(); rueckrufeKalender(); erinnerungen(); scraperStart(senden); setInterval(takt, 1000); setInterval(() => { entwurfSichern(); sperrePruefen(); }, 5000); setInterval(() => { if (!document.hidden && (A.seite === 'kunde' && (A.je[A.teil] || {}).team || ++tk % 2 === 0)) teamAbgleich(); }, 1e4); setInterval(() => { if (!document.hidden) { sichernOrdner(); abgleichen(); if (!A.lauf && !scLaeuft() && !$('#dlg').open && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) neu(); } }, 18e4);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { entwurfSichern(); if (A.geaendert) abgleichen(); } else { sperrePruefen(); if (!wiederVerbinden()) { abgleichen(); teamAbgleich(); antwortenHolen(); } } }); addEventListener('online', () => abgleichen());
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch { /* freiwillig */ }
 }
 /* Koppel-Link geöffnet, während die App schon läuft */
 /* Das Add-on öffnet diese Adresse, damit der Knopf zum Installieren gleich da ist */
 const INST = '#/installieren', instWeg = () => history.replaceState(null, '', location.pathname);
-addEventListener('hashchange', () => { if (location.hash === INST) { instWeg(); if (A.S) setTimeout(() => { ausAdresse(); installHilfe(); }); return; } if (!location.hash.startsWith('#koppeln=')) return; A.koppelCode = location.hash.slice(9); history.replaceState(null, '', location.pathname + '#/einstellungen'); if (A.S) setTimeout(() => { ausAdresse(); akt.koppelnDialog(); }); });
+addEventListener('hashchange', () => { if (location.hash === INST) { instWeg(); if (A.S) setTimeout(() => { ausAdresse(); installHilfe(); }); return; } if (location.hash.startsWith('#team=')) { A.teamCode = location.hash.slice(6); history.replaceState(null, '', location.pathname + '#/team'); if (A.S) setTimeout(() => { ausAdresse(); akt.teamCode(); }); return; } if (!location.hash.startsWith('#koppeln=')) return; A.koppelCode = location.hash.slice(9); history.replaceState(null, '', location.pathname + '#/einstellungen'); if (A.S) setTimeout(() => { ausAdresse(); akt.koppelnDialog(); }); });
 async function start() {
-  aussehen(); lauschen(); if (location.hash === INST) { instWeg(); A.instZeigen = true; } const h = location.hash;
+  await spracheLaden(ger().sprache === 'en').catch(() => {}); aussehen(); lauschen(); if (location.hash === INST) { instWeg(); A.instZeigen = true; } const h = location.hash;
   if (h.startsWith('#koppeln=')) { A.koppelCode = h.slice(9); history.replaceState(null, '', location.pathname + '#/einstellungen'); }
-  else { const m = G.rueckkehr(h); if (m !== null) { A.meldung = m; history.replaceState(null, '', location.pathname + (sessionStorage.getItem('lcc.weg') || '')); } else if (G.stillMoeglich(true)) { sessionStorage.setItem('lcc.weg', h); if (G.anmelden(true)) return; } }
+  else if (h.startsWith('#team=')) { A.teamCode = h.slice(6); history.replaceState(null, '', location.pathname + '#/team'); }
+  else { const m = G.rueckkehr(/[?&]state=/.test(location.search) ? location.search : h); if (m !== null) { A.meldung = m; history.replaceState(null, '', location.pathname + (sessionStorage.getItem('lcc.weg') || '')); } else if (G.stillMoeglich(true)) { sessionStorage.setItem('lcc.weg', h); if (G.anmelden(true)) return; } }
   if (!INNEN && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then((r) => { r.update().catch(() => {}); }).catch(() => {});
   try { (await Sp.start()) === 'gesperrt' ? sperrbild() : await los(); } catch (e) { console.error(e); $('#app').hidden = true; $('#sperre').hidden = false; $('#sperre').innerHTML = `<div class="col g14" style="max-width:420px"><h1>Die App startet nicht</h1><p>Der Speicher des Browsers lässt sich nicht öffnen. Im privaten Fenster geht das nicht. Schließ andere Fenster vom CRM Scraper und lade neu.</p><p class="mu sm">${esc(e.message || e)}</p>${knopf('Neu laden', 'neuLaden', { art: 'f' })}</div>`; }
 }

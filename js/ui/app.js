@@ -1,9 +1,11 @@
 /* Grundgerüst der Oberfläche: Zustand, Zeichnen, Dialoge, Meldungen, Speichern */
 import * as M from '../kern/modell.js';
-import { fmt } from '../kern/zeit.js';
+import { vorlagenSprache } from '../kern/texte.js';
+import { uebersetze } from '../sprache.js';
+import { fmt, sprache } from '../kern/zeit.js';
 import { ICONS } from '../icons.js';
 import * as Sp from '../speicher.js';
-export const VERSION = '2.4.0';
+export const VERSION = '3.0.0';
 /* Läuft die App im Add-on selbst? Dann gibt es keine Anmeldung bei Google, weil Google dorthin nicht zurückleitet. */
 export const INNEN = location.protocol === 'chrome-extension:';
 export const A = { S: null, s: null, L: [], je: {}, uebung: false, seite: 'heute', teil: '', entwurf: {}, wahl: new Set(), filter: {}, offen: {}, addon: null, addonWeb: false, fehler: '', gkal: [], lauf: null, geaendert: false };
@@ -18,12 +20,12 @@ export const feld = (id, text, wert = '', o = {}) => `<label class="feld"><span>
 export const wahl = (id, text, liste, wert, o = {}) => `<label class="feld"><span class="${o.still ? 'sr' : ''}">${esc(text)}</span><select id="${id}"${daten(o.d)}>${liste.map((x) => (Array.isArray(x) && Array.isArray(x[1]) ? `<optgroup label="${esc(x[0])}">${x[1].map((y) => opt(y, wert)).join('')}</optgroup>` : opt(x, wert))).join('')}</select>${o.hilfe ? `<small>${esc(o.hilfe)}</small>` : ''}</label>`;
 const opt = (x, wert) => { const [k, t] = Array.isArray(x) ? x : [x, x]; return `<option value="${esc(k)}"${String(k) === String(wert) ? ' selected' : ''}>${esc(t)}</option>`; };
 export const schalter = (text, hilfe, an, c, d) => `<label class="schalt"><span><b>${esc(text)}</b>${hilfe ? `<br><span class="mu sm">${esc(hilfe)}</span>` : ''}</span><input type="checkbox" data-c="${c}"${daten(d)}${an ? ' checked' : ''}></label>`;
-export const euro = (n) => `${Math.round(n).toLocaleString('de-DE')} €`;
+export const euro = (n) => `${Math.round(n).toLocaleString(sprache.ort)} €`;
 export const mehrz = (n, e, m) => `${n} ${n === 1 ? e : m}`;
 
 /* ---------- Einstellungen nur für dieses Gerät ---------- */
 export const handy = () => matchMedia('(max-width:860px)').matches;
-const GER = { anruf: 'tel', wa: 'normal', gross: false, thema: 'hell', farbe: 'petrol', start: 'heute', diktat: false, autowahl: false, fokus: false, sperre: 15 };
+const GER = { anruf: 'tel', wa: 'normal', gross: false, thema: 'hell', farbe: 'petrol', start: 'heute', diktat: false, autowahl: false, fokus: false, sperre: 15, sprache: 'de' };
 export const FARBEN = [['petrol', 'Petrol, wie bisher'], ['blau', 'Blau'], ['violett', 'Violett'], ['graphit', 'Graphit']], THEMEN = [['hell', 'Hell'], ['dunkel', 'Dunkel'], ['auto', 'System']];
 export const ger = () => ({ ...GER, ...Sp.lokal.get('ger', {}) });
 export const gerSetzen = (o) => { Sp.lokal.set('ger', { ...ger(), ...o }); aussehen(); };
@@ -32,7 +34,7 @@ export const an = (f) => !A.s.aus[f];
 
 /* ---------- Daten ändern ---------- */
 const offenS = new Set(); let timer = 0, sicherung = Promise.resolve(); export const haken = { geaendert: () => {} };
-export function rechne() { A.s = M.einstellungen(A.S); A.L = M.baueLeads(A.S, A.s); A.je = Object.fromEntries(A.L.map((l) => [l.id, l])); }
+export function rechne() { A.s = M.einstellungen(A.S); vorlagenSprache(A.s.sprache === 'en'); A.L = M.baueLeads(A.S, A.s); A.je = Object.fromEntries(A.L.map((l) => [l.id, l])); }
 export function schmutzig(...s) {
   s.forEach((x) => offenS.add(x)); if (A.uebung) { offenS.clear(); return; }
   A.geaendert = true; Sp.lokal.set('geaendert', 1); clearTimeout(timer); timer = setTimeout(sichernJetzt, 60); haken.geaendert();
@@ -102,11 +104,11 @@ export function toast(text, knoepfe = [], ms = 4000) {
 export const toastZu = () => { const t = $('#toast'); try { t.hidePopover(); } catch { t.style.display = 'none'; } };
 export async function kopieren(text, meldung = 'Kopiert') { try { await navigator.clipboard.writeText(text); if (meldung) toast(meldung); return true; } catch { const e = document.createElement('textarea'); e.value = text; e.style.position = 'fixed'; ($('#dlg').open ? $('#dlg') : document.body).append(e); e.select(); let ok = false; try { ok = document.execCommand('copy'); } catch { /* geht nicht */ } e.remove(); toast(ok ? meldung : 'Kopieren ging nicht. Markier den Text und kopier ihn von Hand.'); return ok; } }
 export function laden(name, inhalt, typ = 'application/octet-stream') { const a = document.createElement('a'); a.href = URL.createObjectURL(inhalt instanceof Blob ? inhalt : new Blob([inhalt], { type: typ })); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 3e4); }
-export function drucken(html, titel = '') { $('#druck').innerHTML = html; const alt = document.title; if (titel) document.title = titel; const w = () => { $('#druck').innerHTML = ''; document.title = alt; removeEventListener('afterprint', w); }; addEventListener('afterprint', w); window.print(); }
+export function drucken(html, titel = '') { $('#druck').innerHTML = html; uebersetze($('#druck')); const alt = document.title; if (titel) document.title = titel; const w = () => { $('#druck').innerHTML = ''; document.title = alt; removeEventListener('afterprint', w); }; addEventListener('afterprint', w); window.print(); }
 export function oeffnen(url, neuTab) { const a = document.createElement('a'); a.href = url; if (neuTab) { a.target = '_blank'; a.rel = 'noopener noreferrer'; } document.body.append(a); a.click(); a.remove(); }
 
 /* ---------- Ereignisse ---------- */
-const fange = (e) => { if (e && e.message) { /* reine Hinweise an Ray sind kein Fehler */ if (e.constructor !== Error) console.error(e); toast(e.message, [], 6000); } };
+const fange = (e) => { if (e && e.message) { /* reine Hinweise sind kein Fehler */ if (e.constructor !== Error) console.error(e); toast(e.message, [], 6000); } };
 export function lauschen() {
   document.addEventListener('click', (ev) => {
     const t = ev.target.closest('[data-t]'); if (t && $('#toast').contains(t)) { const k = tk[+t.dataset.t]; toastZu(); if (k) k[1](); return; }
@@ -129,14 +131,16 @@ const SFARBE = { neu: 'n', kontakt: 'w', fertig: 'g', kein: 'r' };
 export const statusTag = (l, tippbar) => `${tippbar ? `<button class="tag tipp ${SFARBE[l.stufe] || ''}" data-a="status" data-id="${esc(l.id)}" title="Stufe ändern">${esc(l.status)}${I('chevron-down', 15)}</button>` : `<span class="tag ${SFARBE[l.stufe] || ''}">${esc(l.status)}</span>`}`;
 export const geldzeile = (l) => [l.branche, l.ort, l.wert ? euro(l.wert) : ''].filter(Boolean).join(', ');
 /* Google-Bewertung und Facebook-Ads, überall gleich */
-export const sterneHtml = (s, n) => (s ? `<span class="stern num" title="${s.toLocaleString('de-DE')} Sterne aus ${mehrz(n, 'Google-Bewertung', 'Google-Bewertungen')}"><i aria-hidden="true">★</i> ${s.toLocaleString('de-DE', { minimumFractionDigits: 1 })} <span class="mu">(${n.toLocaleString('de-DE')})</span></span>` : '<span class="mu sm">keine Bewertungen</span>');
+export const sterneHtml = (s, n) => (s ? `<span class="stern num" title="${s.toLocaleString(sprache.ort)} Sterne aus ${mehrz(n, 'Google-Bewertung', 'Google-Bewertungen')}"><i aria-hidden="true">★</i> ${s.toLocaleString(sprache.ort, { minimumFractionDigits: 1 })} <span class="mu">(${n.toLocaleString(sprache.ort)})</span></span>` : '<span class="mu sm">keine Bewertungen</span>');
 export const adsTag = (a, leer = '') => (!a ? leer : a.status === 'ja' ? `<span class="tag o">${mehrz(a.n, 'Anzeige aktiv', 'Anzeigen aktiv')}</span>` : a.status === 'nein' ? '<span class="tag n">keine Ads</span>' : '<span class="tag n">Ads nicht lesbar</span>');
-const GICON = [[/^Rückruf (Mo|Di|Mi|Do|Fr|Sa|So|morgen|am |\d)/, 'clock', 0], [/^Rückruf/, 'clock', 1], [/Ergebnis fehlt|ohne Ergebnis/, 'circle-help', 1], [/^Termin/, 'calendar', 0], [/^(Verhandlung|Angebot)/, 'hourglass', 1], [/^Neu/, 'sparkles', 0], [/^Sequenz/, 'send', 0], [/nicht erreicht/, 'phone-missed', 0], [/^Hat geantwortet/, 'message-circle', 1], [/^Aufgabe/, 'list-checks', 1], [/^Heiß/, 'flame', 1], [/^Von dir/, 'hand', 0]];
+const GICON = [[/^Rückruf (Mo|Di|Mi|Do|Fr|Sa|So|Tue|Wed|Thu|Sun|morgen|tomorrow|am |\d)/, 'clock', 0], [/^Rückruf/, 'clock', 1], [/Ergebnis fehlt|ohne Ergebnis/, 'circle-help', 1], [/^Termin/, 'calendar', 0], [/^(Verhandlung|Angebot)/, 'hourglass', 1], [/^Neu/, 'sparkles', 0], [/^Sequenz/, 'send', 0], [/nicht erreicht/, 'phone-missed', 0], [/^Hat geantwortet/, 'message-circle', 1], [/^Aufgabe/, 'list-checks', 1], [/^Heiß/, 'flame', 1], [/^Von dir/, 'hand', 0]];
 export function grundZeile(l, n = 1) { return l.triage.gruende.slice(0, n).map((g) => { const x = GICON.find(([r]) => r.test(g)) || [0, 'info', 0]; return `<div class="gr ${x[2] ? 'warn' : ''}">${I(x[1], 17)}<span>${esc(g)}</span></div>`; }).join(''); }
+/* Team: ein Pfeil mit Namen heißt weitergeleitet, zwei Personen heißt vom Partner bekommen */
+export const teamTag = (l) => { const t = l.team; if (!t) return ''; const n = esc(t.name); if (t.dran === 'du') return `<span class="tag team" title="An ${n} weitergeleitet, ${n} arbeitet damit">${I('forward', 15)}${n}</span>`; if (t.von === 'du') return `<span class="tag team ${t.ende ? 'n' : ''}" title="${t.ende ? `${n} hat den Lead zurückgeholt` : `Zugeteilt von ${n}`}">${I('users', 15)}Von ${n}</span>`; return ''; };
 export const kundeLink = (l) => `<a class="nm" href="#/kunde/${encodeURIComponent(l.id)}">${esc(l.name)}</a>${l.stern ? `<span class="warn" title="Favorit">${I('star', 16)}</span>` : ''}`;
 export function leadZeile(l, o = {}) {
-  return `<div class="li"><div class="col" style="gap:5px;min-width:0"><div class="row wrap g8">${o.haken ? `<input type="checkbox" data-c="waehle" data-id="${esc(l.id)}" aria-label="${esc(l.name)} auswählen"${A.wahl.has(l.id) ? ' checked' : ''}>` : ''}${o.ampel ? `<span class="punkt ${l.ampel[0]}" title="${l.ampel[1]}"></span>` : ''}${kundeLink(l)}${statusTag(l)}${l.ads && l.ads.status === 'ja' ? adsTag(l.ads) : ''}${o.score && !M.zu(l) ? `<span class="mu sm num" title="Wichtigkeit von 1 bis 99">${l.score}</span>` : ''}</div>${grundZeile(l, o.gruende || 1)}<div class="mu sm">${esc(geldzeile(l))}${l.sterne ? ` ${sterneHtml(l.sterne, l.bewertungen)}` : ''}</div>${o.zusatz || ''}</div><div class="row knoepfe">${o.knoepfe ?? leadKnoepfe(l)}</div></div>`;
+  return `<div class="li"><div class="col" style="gap:5px;min-width:0"><div class="row wrap g8">${o.haken ? `<input type="checkbox" data-c="waehle" data-id="${esc(l.id)}" aria-label="${esc(l.name)} auswählen"${A.wahl.has(l.id) ? ' checked' : ''}>` : ''}${o.ampel ? `<span class="punkt ${l.ampel[0]}" title="${l.ampel[1]}"></span>` : ''}${kundeLink(l)}${statusTag(l)}${teamTag(l)}${l.ads && l.ads.status === 'ja' ? adsTag(l.ads) : ''}${o.score && !M.zu(l) ? `<span class="mu sm num" title="Wichtigkeit von 1 bis 99">${l.score}</span>` : ''}</div>${grundZeile(l, o.gruende || 1)}<div class="mu sm">${esc(geldzeile(l))}${l.sterne ? ` ${sterneHtml(l.sterne, l.bewertungen)}` : ''}</div>${o.zusatz || ''}</div><div class="row knoepfe">${o.knoepfe ?? leadKnoepfe(l)}</div></div>`;
 }
-export const leadKnoepfe = (l) => `<span class="nurmac">${l.wa ? knopf('WhatsApp', 'wa', { icon: 'message-circle', d: { id: l.id } }) : l.mail ? knopf('Mail', 'mail', { icon: 'mail', d: { id: l.id } }) : ''}</span>${l.tel ? knopf('Anrufen', 'ruf', { icon: 'phone', art: 'f', d: { id: l.id } }) : knopf('Öffnen', 'kunde', { d: { id: l.id } })}${l.wa ? knopf('WhatsApp', 'wa', { icon: 'message-circle', art: 'nurhandy', d: { id: l.id } }) : ''}`;
+export const leadKnoepfe = (l) => (M.fern(l) ? knopf('Öffnen', 'kunde', { d: { id: l.id } }) : `<span class="nurmac">${l.wa ? knopf('WhatsApp', 'wa', { icon: 'message-circle', d: { id: l.id } }) : l.mail ? knopf('Mail', 'mail', { icon: 'mail', d: { id: l.id } }) : ''}</span>${l.tel ? knopf('Anrufen', 'ruf', { icon: 'phone', art: 'f', d: { id: l.id } }) : knopf('Öffnen', 'kunde', { d: { id: l.id } })}${l.wa ? knopf('WhatsApp', 'wa', { icon: 'message-circle', art: 'nurhandy', d: { id: l.id } }) : ''}`);
 akt.kunde = (d) => geh('kunde', d.id); akt.geh = (d) => geh(d.s, d.t || '');
 export const zeitText = (ts) => (ts ? (new Date(ts).toDateString() === new Date().toDateString() ? fmt.t(ts) : `${fmt.d(ts)} ${fmt.t(ts)}`) : '');

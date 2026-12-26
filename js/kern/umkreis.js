@@ -1,4 +1,5 @@
 /* Umkreis-Suche: Entfernung und Kartenausschnitte. Reine Rechnung, ohne Oberfläche. */
+import { sprache } from './zeit.js';
 export const RADIEN = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000];
 const RAD = Math.PI / 180, KM = 111.32;
 export const punktOk = (p) => !!p && Number.isFinite(p.lat) && Number.isFinite(p.lng) && Math.abs(p.lat) <= 85 && Math.abs(p.lng) <= 180;
@@ -23,4 +24,12 @@ export function ausschnitte(mitte, radius, tiefe = 'normal') {
 }
 /* Suchbegriffe: einer je Zeile oder mit Komma getrennt */
 export const begriffe = (t) => [...new Map(String(t || '').split(/[\n,;]+/).map((x) => x.trim().replace(/\s+/g, ' ').slice(0, 80)).filter(Boolean).map((x) => [x.toLowerCase(), x])).values()].slice(0, 10);
-export const kmText = (d) => (d < 10 ? d.toLocaleString('de-DE', { maximumFractionDigits: 1 }) : String(Math.round(d))) + ' km';
+export const kmText = (d) => (d < 10 ? d.toLocaleString(sprache.ort, { maximumFractionDigits: 1 }) : String(Math.round(d))) + ' km';
+/* Mehrere Orte in einem Feld: „Köln, Bonn; 40210“. Eine Straße mit Hausnummer oder „Köln, Deutschland“ bleibt ein Ort. */
+const KEIN_ORT = /^(deutschland|germany|österreich|oesterreich|austria|schweiz|switzerland|nrw|nordrhein-westfalen|bayern|hessen|sachsen|sachsen-anhalt|thüringen|niedersachsen|brandenburg|saarland|baden-württemberg|rheinland-pfalz|schleswig-holstein|mecklenburg-vorpommern)$/i;
+export function orteAus(t) {
+  const T = String(t || '').split(/[;\n]+/).flatMap((x) => { const K = x.split(',').map((y) => y.trim().replace(/\s+/g, ' ')).filter(Boolean); return K.length > 1 && (K.some((y) => KEIN_ORT.test(y)) || K.some((y) => /\d/.test(y) && !/^\d{4,5}( [^\d]+)?$/.test(y))) ? [K.join(', ')] : K; }).map((x) => x.trim().slice(0, 80)).filter(Boolean);
+  const da = new Set(); return T.filter((x) => { const k = x.toLowerCase(); return !da.has(k) && da.add(k); }).slice(0, 30);
+}
+/* Entfernung zum nächsten Mittelpunkt */
+export const naechste = (M, p) => Math.min(...(Array.isArray(M) ? M : [M]).map((m) => entfernung(m, p)));

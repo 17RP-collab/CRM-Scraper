@@ -45,3 +45,13 @@ export function nameAusMail(email) {
 }
 /* Vor- und Nachname, nie ein Datum oder eine Zahl */
 export const nameOk = (s) => { const t = sauber(s).trim(); return /[A-Za-zÀ-ž]{2}/.test(t) && !/\d{2}|@/.test(t) ? t : ''; };
+/* Wie gut ist eine E-Mail-Adresse? person = eine bestimmte Person, info = Sammel-Adresse der Firma, frei = Gmail, GMX und Co, fremd = andere Domain als die Website, neben = Bewerbung, Datenschutz und Ähnliches */
+const FREI = /^(gmail|googlemail|gmx|web|t-online|freenet|yahoo|ymail|hotmail|outlook|live|msn|icloud|me|aol|arcor|mail|online|posteo|mailbox|proton|protonmail|kabelmail|vodafonemail|versanet|bluewin|aon|chello)\.[a-z.]{2,6}$/, NEBEN = /^(datenschutz\w*|privacy|dsgvo|bewerb\w*|jobs?|karriere|career|presse|press|webmaster|abuse|hostmaster|postmaster|newsletter|buchhaltung|rechnung\w*|support|retoure\w*|einkauf|ausbildung)$/, SAMMEL2 = /^(info\w*|kontakt|contact|office|mail|email|post|service|b(ü|ue|u)ro|praxis|kanzlei|verwaltung|zentrale|empfang|anfragen?|anmeldung|termine?|hallo|hello|hi|moin|servus|team|shop|store|laden|verkauf|sales|vertrieb|marketing|bestellung(en)?|order|reservierung|willkommen|studio|werkstatt|firma|kundenservice|kunden|online(shop)?)$/;
+export function mailArt(mail, web = '', name = {}) {
+  const [vor, dom] = String(mail || '').toLowerCase().split('@'); if (!dom) return ''; const w = (() => { try { return new URL(web).hostname.toLowerCase().replace(/^www\./, '').split('.').slice(-2).join('.'); } catch { return ''; } })(), eng = (x) => String(x || '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z]/g, ''), v = eng(vor), nach = eng(name.nach), vn = eng(name.vor);
+  if (NEBEN.test(vor)) return 'neben'; const eigen = w && dom.split('.').slice(-2).join('.') === w; if (FREI.test(dom)) return 'frei'; if (w && !eigen) return 'fremd'; if (SAMMEL2.test(vor)) return 'info';
+  return (nach.length > 2 && v.includes(nach)) || (vn.length > 2 && v === vn) || /^[a-zäöü]{1,15}[._-][a-zäöü-]{3,20}$/.test(vor) ? 'person' : 'info';
+}
+export const MAILART = { person: 'persönlich', info: 'allgemein', frei: 'Freemail', fremd: 'andere Domain', neben: 'Nebenadresse' };
+const RANG = { person: 0, info: 1, frei: 2, fremd: 3, neben: 4 };
+export const mailSort = (L, web, name) => [...L].sort((a, b) => RANG[mailArt(a, web, name)] - RANG[mailArt(b, web, name)]);

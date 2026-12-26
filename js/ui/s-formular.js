@@ -2,7 +2,7 @@
 import { FELDER, FELD, GRUPPEN, wert, zeige, eingabe } from '../kern/formular.js';
 import * as M from '../kern/modell.js';
 import { dubletten } from '../kern/suche.js';
-import { fmt, gleicherTag } from '../kern/zeit.js';
+import { fmt, gleicherTag, sprache } from '../kern/zeit.js';
 import * as Sp from '../speicher.js';
 import * as G from '../google.js';
 import * as Ab from '../abgleich.js';
@@ -55,7 +55,7 @@ akt.kundeAnlegen = async () => {
 export async function doksZeigen(id) {
   const l = A.je[id], e = $('#doks'); if (!l || !e || e.dataset.id !== id) return;
   const L = Object.entries(l.m).filter(([k, v]) => k.startsWith('dok_') && v).map(([k, v]) => ({ id: k.slice(4), ...v })).sort((a, b) => b.ts - a.ts);
-  e.innerHTML = L.map((x) => `<div class="row sp" style="padding:7px 0;border-top:1px solid var(--ln)"><span style="overflow-wrap:anywhere">${esc(x.n)}<br><span class="mu sm">${gleicherTag(x.ts, Date.now()) ? 'heute' : fmt.dj(x.ts)}, ${Math.max(1, Math.round((+x.g || 0) / 1024)).toLocaleString('de-DE')} KB</span></span><span class="row g6">${knopf('', 'dokLaden', { icon: 'download', titel: `${x.n} laden`, art: 'k', d: { id, dok: x.id } })}${knopf('', 'dokWeg', { icon: 'trash-2', titel: `${x.n} löschen`, art: 'k', d: { id, dok: x.id } })}</span></div>`).join('');
+  e.innerHTML = L.map((x) => `<div class="row sp" style="padding:7px 0;border-top:1px solid var(--ln)"><span style="overflow-wrap:anywhere">${esc(x.n)}<br><span class="mu sm">${gleicherTag(x.ts, Date.now()) ? 'heute' : fmt.dj(x.ts)}, ${Math.max(1, Math.round((+x.g || 0) / 1024)).toLocaleString(sprache.ort)} KB</span></span><span class="row g6">${knopf('', 'dokLaden', { icon: 'download', titel: `${x.n} laden`, art: 'k', d: { id, dok: x.id } })}${knopf('', 'dokWeg', { icon: 'trash-2', titel: `${x.n} löschen`, art: 'k', d: { id, dok: x.id } })}</span></div>`).join('');
 }
 wechsel.dokDazu = async (_, d, el) => {
   const F = [...el.files]; el.value = ''; if (A.uebung) return toast('Im Übungsmodus werden keine Dateien gespeichert.');

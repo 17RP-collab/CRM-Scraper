@@ -13,7 +13,7 @@ const F = [
   ['anrede', 'Anrede', 'person', 'wahl', (k) => k.anrede, ['Frau', 'Herr', 'Divers']], ['vor', 'Vorname', 'person', 'text', (k) => k.vorname], ['nach', 'Nachname', 'person', 'text', (k) => k.nachname], ['rolle', 'Position', 'person', 'text', (k) => k.rolle],
   ['str', 'Straße und Hausnummer', 'adresse', 'text', (k) => (k.adresse || {}).str], ['plz', 'Postleitzahl', 'adresse', 'plz', (k) => (k.adresse || {}).plz], ['ort', 'Ort', 'adresse', 'text', (k) => (k.adresse || {}).ort],
   ['leistung', 'Produkt oder Leistung', 'deal', 'text'], ['wert', 'Deal-Wert (€)', 'deal', 'geld'], ['abschluss', 'Abschluss geplant', 'deal', 'datum'],
-  ['facebook', 'Facebook', 'online', 'web', (k) => (k.social || {}).facebook], ['instagram', 'Instagram', 'online', 'web', (k) => (k.social || {}).instagram], ['linkedin', 'LinkedIn', 'online', 'web', (k) => (k.social || {}).linkedin],
+  ['facebook', 'Facebook', 'online', 'web', (k) => (k.social || {}).facebook], ['instagram', 'Instagram', 'online', 'web', (k) => (k.social || {}).instagram], ['linkedin', 'LinkedIn', 'online', 'web', (k) => (k.social || {}).linkedin], ['tiktok', 'TikTok', 'online', 'web', (k) => (k.social || {}).tiktok], ['youtube', 'YouTube', 'online', 'web', (k) => (k.social || {}).youtube],
   ['hinter', 'Hintergrund', 'hinter', 'lang', (k) => k.kommentar],
 ];
 export const FELDER = F.map(([k, name, gr, art, v, liste]) => ({ k, name, gr, art, liste, lang: name.replace(/ \(€\)$/, ''), quelle: (x) => String((v && v(x)) || '') }));

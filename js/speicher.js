@@ -28,6 +28,8 @@ export function sichern(S, welche) {
   };
   return navigator.locks ? navigator.locks.request('lcc-speicher', los) : los();
 }
+/* einfache Werte, zum Beispiel der gewählte Ordner für die Sicherung */
+export const kv = { get: (k) => lies('kv', 'w:' + k), set: (k, v) => (v == null ? schreibe('kv', [], ['w:' + k]) : schreibe('kv', [['w:' + k, v]])) };
 /* geheime Werte wie der Abgleich-Schlüssel, ebenfalls verschlüsselt */
 export const geheim = { get: async (k) => { const p = await lies('kv', 'g:' + k); return p ? aufJson(key, p) : null; }, set: async (k, v) => (v == null ? schreibe('kv', [], ['g:' + k]) : schreibe('kv', [['g:' + k, await zuJson(key, v)]])) };
 export async function dokDazu(k, datei, id = Date.now().toString(36) + '-' + crypto.randomUUID().slice(0, 8)) { const inhalt = await zu(key, new Uint8Array(await datei.arrayBuffer())), kopf = await zuJson(key, { name: datei.name, typ: datei.type, groesse: datei.size }); await schreibe('dok', [[null, { id, k, ts: Date.now(), kopf, inhalt }]]); return id; }

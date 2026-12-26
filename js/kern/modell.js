@@ -1,13 +1,15 @@
 /* Datenmodell: Sammlungen, Zusammenführen, Leads mit Score, Nachfass-Reihe und Triage */
-import { TAG, tagStart, plusTage, tagDiff, abWerktag, fmt, wann, vor, gleicherTag } from './zeit.js';
+import { alteAds } from './ads.js';
+import { TAG, tagStart, plusTage, tagDiff, abWerktag, fmt, wann, vor, gleicherTag, sprache } from './zeit.js';
 import { normTel, telOk, waNr, mailOk, nameOk } from './kontakt.js';
 import { webOk } from './text.js';
 import { ergName } from './texte.js';
 import { werte } from './formular.js';
+import { teamIndex, lage, weiter, zurueckgeholt } from './team.js';
 
 /* Dateien aus Versionen vor 2.1.1 tragen noch den alten Namen und bleiben lesbar */
 export const VON_UNS = ['CRM Scraper', 'Lead-Cockpit CRM'];
-export const SAMMLUNGEN = ['kunden', 'eintraege', 'aufgaben', 'meta', 'listen', 'vorlagen', 'skripte', 'einwaende', 'ansichten', 'einst'];
+export const SAMMLUNGEN = ['kunden', 'eintraege', 'aufgaben', 'meta', 'listen', 'vorlagen', 'skripte', 'einwaende', 'ansichten', 'einst', 'team', 'belege'];
 export const leer = () => Object.fromEntries(SAMMLUNGEN.map((k) => [k, {}]));
 export const neueId = () => Date.now().toString(36) + '-' + [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
@@ -15,6 +17,7 @@ export const STANDARD = {
   name: '', firma: '', angebot: '', signatur: '', telefon: '', buchungslink: '', zielAnrufe: 20, zielErreicht: 8, zielTermine: 2, zielWoche: 5,
   anrufVon: '08:00', anrufBis: '20:00', arbeitVon: '09:00', arbeitBis: '18:00', morgenUm: '08:30', kalRueckruf: false, terminDauer: 30, puffer: 0,
   rueckgaengig: 5, waAb: 3, ruheTage: 30, kontaktTage: 7, nachrichtenLimit: 50, blockMin: 25, pauseMin: 5, hinweisUm: '15:00',
+  team: [], portfolio: '', pakete: [], sprache: 'de', kontakteTeam: true, beleg: {},
   dealWert: 0, kosten: {}, bausteine: {}, aus: {}, scrape: null, beruf: '', suchen: [], laeufe: [], tagesliste: 10, antwortTage: 5,
   /* Sequenzen: Schritte als [Tag nach dem Start, Art, Vorlage] */
   sequenzen: [{ id: 'standard', name: 'Mail, Erinnerung, Anruf', schritte: [[0, 'mail', 'erst'], [3, 'mail', 'nachfass'], [7, 'anruf', '']] }, { id: 'bewertung', name: 'Bewertungen als Aufhänger', schritte: [[0, 'mail', 'erst_bew'], [3, 'mail', 'nachfass'], [7, 'anruf', ''], [14, 'mail', 'nachfass2']] }],
@@ -58,6 +61,8 @@ export function stufeAus(eintr) {
   }
   return { stufe: st, seit };
 }
+/* Gerade nicht hier dran: weitergeleitet oder vom Partner zurückgeholt */
+export const fern = (l) => weiter(l) || zurueckgeholt(l);
 export const zu = (l) => l.stufe === 'kein' || l.stufe === 'fertig' || l.sperre;
 export const KONTAKT = ['er', 'te', 'rr', 'ki'];
 
@@ -67,16 +72,16 @@ export function baueLeads(S, s, now = Date.now()) {
   for (const e of Object.values(S.eintraege)) if (!e.x) (je[e.k] = je[e.k] || []).push(e);
   for (const a of Object.values(S.aufgaben)) if (!a.x && !a.fertig && a.k) (auf[a.k] = auf[a.k] || []).push(a);
   const M = {}; for (const m of Object.values(S.meta)) if (!m.x) (M[m.k] = M[m.k] || {})[m.f] = m.v;
-  return Object.values(S.kunden).filter((k) => !k.x).map((k) => baueLead(k, (je[k.id] || []).sort((a, b) => b.ts - a.ts), auf[k.id] || [], M[k.id] || {}, s, now));
+  const ix = teamIndex(S, s); return Object.values(S.kunden).filter((k) => !k.x).map((k) => baueLead(k, (je[k.id] || []).sort((a, b) => b.ts - a.ts), auf[k.id] || [], M[k.id] || {}, s, now, ix));
 }
-function baueLead(k, eintr, aufgaben, m, s, now) {
+function baueLead(k, eintr, aufgaben, m, s, now, ix) {
   const f = werte(k, m), mail = [f.mail, ...(m.d_mail ? [] : k.mail || [])].map((x) => String(x || '').trim()).filter(mailOk);
   const tel = [...new Set([m.d_handy && f.handy, f.tel, f.handy, ...(m.d_tel || m.d_handy ? [] : k.tel || [])].map(normTel).filter(Boolean))];
   const vor_ = nameOk(f.vor), nach = nameOk(f.nach), person = [vor_, nach].filter(Boolean).join(' '), name = f.firma || person || mail[0] || tel[0] || 'Ohne Namen', haupt = tel.find(telOk) || tel[0] || '';
   const l = {
     id: k.id, k, m, vor: vor_, nach, person, firma: f.firma, name, nameSicher: !!person, geschlecht: f.anrede === 'Herr' ? 'm' : f.anrede === 'Frau' ? 'w' : '', anrede: f.anrede,
     tel: haupt, tel2: tel.find((t) => t !== haupt) || '', mail: mail[0] || '', web: webOk(f.web), branche: f.branche, ort: f.ort, wert: +f.wert || 0, leistung: f.leistung, f,
-    adresse: f.str || f.plz || f.ort ? { str: f.str, plz: f.plz, ort: f.ort } : null, lat: k.lat, lng: k.lng, sterne: +k.sterne || 0, bewertungen: +k.bewertungen || 0, vonMaps: k.quelle === 'Google Maps', ads: m.ads && typeof m.ads === 'object' ? m.ads : null, gads: m.gads && typeof m.gads === 'object' ? m.gads : null, pruef: [m.pruef, k.pruef].filter(Boolean).sort((a, b) => b.ts - a.ts)[0] || null, profil: Array.isArray(k.profil) ? k.profil : null, zeiten: Array.isArray(k.zeiten) ? k.zeiten : [], sperre: !!m.sperre,
+    adresse: f.str || f.plz || f.ort ? { str: f.str, plz: f.plz, ort: f.ort } : null, lat: k.lat, lng: k.lng, sterne: +k.sterne || 0, bewertungen: +k.bewertungen || 0, vonMaps: k.quelle === 'Google Maps', ads: m.ads && typeof m.ads === 'object' && !alteAds(m.ads) ? m.ads : null, gads: m.gads && typeof m.gads === 'object' ? m.gads : null, pruef: [m.pruef, k.pruef].filter(Boolean).sort((a, b) => b.ts - a.ts)[0] || null, profil: Array.isArray(k.profil) ? k.profil : null, zeiten: Array.isArray(k.zeiten) ? k.zeiten : [], sperre: !!m.sperre,
     kommentar: f.hinter, neuSeit: k.zuerst || 0, gelesen: k.gelesen || 0,
     hot: !!m.hot, stern: !!m.stern, tags: Array.isArray(m.tags) ? m.tags : [], pin: m.pin || '', stimmung: m.stimmung || '', entscheider: m.entscheider || '', quelle: m.quelle || k.quelle || '',
     falsch: !!m.falsch, pauseBis: m.pause > now ? m.pause : 0, eintraege: eintr, aufgaben: aufgaben.sort((a, b) => (a.am || 9e15) - (b.am || 9e15)),
@@ -98,6 +103,9 @@ function baueLead(k, eintr, aufgaben, m, s, now) {
   /* Wiedervorlage oder Rückruf: offen, bis danach angerufen wurde */
   const wv = eintr.find((e) => (e.typ === 'wv' || (e.typ === 'anruf' && e.r === 'rr')) && e.am);
   l.rueckruf = wv && !wv.fertig && !l.anrufe.some((c) => c.ts > wv.ts) ? wv.am : 0; l.rueckrufId = l.rueckruf ? wv.id : '';
+  /* Beim Partner in Arbeit: seine Stufe zeigen, hier nichts anstoßen */
+  l.team = lage(ix, m); l.eigeneStufe = l.stufe; if (weiter(l) && l.team.stand && l.team.stand.stufe !== 'neu') { l.stufe = l.team.stand.stufe; l.status = stufeName(l.stufe); }
+  if (fern(l)) { Object.assign(l, { score: 0, reihe: null, seq: null, ampel: ['aus', weiter(l) ? `bei ${l.team.name}` : 'zurückgeholt'], triage: { p: 'pause', a: '', gruende: [weiter(l) ? `An ${l.team.name} weitergeleitet` : `${l.team.name} hat den Lead zurückgeholt`], hand: false } }); return l; }
   l.score = score(l, s, now); l.reihe = reihe(l, s, now); l.seq = sequenz(l, s, now); l.ampel = ampel(l, now); l.triage = triage(l, s, now);
   return l;
 }
@@ -183,7 +191,7 @@ export function triage(l, s, now) {
   if (!l.versuche && l.stufe === 'neu') r('jetzt', 'Neu, noch kein Anruf', 'anruf');
   if (l.fehl > 0 && !l.reihe && !l.heuteAngerufen) r('spaeter', `${l.fehl} Mal nicht erreicht, Reihe ist durch`, l.mail ? 'mail' : 'anruf');
   if (!p) r(seit == null || seit >= s.kontaktTage ? 'woche' : 'spaeter', seit == null ? 'Noch kein Kontakt' : `Letzter Kontakt ${vor(l.letzterKontakt, now)}`, 'nachfassen');
-  if (l.wert >= 1000) w.push(`Deal-Wert: ${Math.round(l.wert).toLocaleString('de-DE')} €`);
+  if (l.wert >= 1000) w.push(`Deal-Wert: ${Math.round(l.wert).toLocaleString(sprache.ort)} €`);
   const bz = besteZeit(l); if (bz) w.push(Math.abs(bz.h - new Date(now).getHours()) <= 1 ? 'Jetzt gut erreichbar' : `Gut erreichbar gegen ${bz.h} Uhr`);
   if (a === 'anruf' && l.fehl >= s.waAb && l.wa && !l.rueckruf) a = 'wa';
   if (a === 'wa' && !l.wa) a = 'anruf';
@@ -197,7 +205,7 @@ const RANG = { jetzt: 3, woche: 2, spaeter: 1, pause: 0 };
 export const nachPrio = (a, b) => RANG[b.triage.p] - RANG[a.triage.p] || b.hot - a.hot || dring(b) - dring(a) || b.score - a.score || a.name.localeCompare(b.name, 'de');
 const dring = (l) => (l.rueckruf && tagDiff(l.rueckruf) <= 0 ? 1 : 0);
 /* Wer ist jetzt dran? Nur Leads, die man anrufen kann und die heute noch nicht dran waren */
-export const anrufListe = (L) => L.filter((l) => !zu(l) && !l.pauseBis && l.tel && !l.falsch && l.triage.p === 'jetzt' && !['termin', 'ergebnis'].includes(l.triage.a) && !(l.seq && l.seq.dran && l.seq.art !== 'anruf' && l.triage.a === l.seq.art) && (!l.heuteAngerufen || (l.rueckruf && tagDiff(l.rueckruf) <= 0))).sort(nachPrio);
+export const anrufListe = (L) => L.filter((l) => !zu(l) && !fern(l) && !l.pauseBis && l.tel && !l.falsch && l.triage.p === 'jetzt' && !['termin', 'ergebnis'].includes(l.triage.a) && !(l.seq && l.seq.dran && l.seq.art !== 'anruf' && l.triage.a === l.seq.art) && (!l.heuteAngerufen || (l.rueckruf && tagDiff(l.rueckruf) <= 0))).sort(nachPrio);
 
 /* ---------- Einträge als Text ---------- */
 export function eintragText(e) {

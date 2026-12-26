@@ -12,7 +12,7 @@ const PASST = { neu: (l) => l.stufe === 'neu', offen: () => true, ads: (l) => l.
 /* Kampagne: gespeicherte Gruppe mit Vorlage, Auswahl „k_<id>“ */
 export const kampagnen = () => Object.values(A.S.listen).filter((x) => !x.x && x.kamp).sort((a, b) => b.ts - a.ts);
 const kamp = (f) => (f.kreis.startsWith('k_') ? kampagnen().find((x) => 'k_' + x.id === f.kreis) : null);
-const kreis = (f) => A.L.filter((l) => !l.sperre && !l.pauseBis && (l.wa || l.mail) && (f.kreis.startsWith('k_') ? ((kamp(f) || {}).ids || []).includes(l.id) : f.kreis === 'auswahl' ? (f.ids || []).includes(l.id) : f.kreis === 'rueckhol' ? l.stufe === 'kein' && !(l.letzterKontakt && -tagDiff(l.letzterKontakt) < 60) : f.kreis === 'seq' ? l.seq && l.seq.dran && l.seq.art === f.art : !M.zu(l) && (PASST[f.kreis] || PASST.offen)(l)));
+const kreis = (f) => A.L.filter((l) => !l.sperre && !l.pauseBis && !M.fern(l) && (l.wa || l.mail) && (f.kreis.startsWith('k_') ? ((kamp(f) || {}).ids || []).includes(l.id) : f.kreis === 'auswahl' ? (f.ids || []).includes(l.id) : f.kreis === 'rueckhol' ? l.stufe === 'kein' && !(l.letzterKontakt && -tagDiff(l.letzterKontakt) < 60) : f.kreis === 'seq' ? l.seq && l.seq.dran && l.seq.art === f.art : !M.zu(l) && (PASST[f.kreis] || PASST.offen)(l)));
 const geht = (l, f) => (f.art === 'wa' ? l.wa : l.mail);
 const PASSEND = { ads: 'erst_ads', ohneads: 'erst_ohneads', ohneweb: 'erst_web', wenig: 'erst_wenig', rueckhol: 'rueckhol', gads: 'erst_ads', still: 'nachfass' };
 const vid = (f) => { const V = vorlagen().filter((v) => v.art === f.art), p = f.art === 'wa' ? ({ rueckhol: 'wa_rueckhol', still: 'wa_link' }[f.kreis] || 'wa_erst') : PASSEND[f.kreis] || 'erst'; return (V.find((v) => v.id === f.v) || V.find((v) => v.id === p) || V[0] || {}).id || ''; };

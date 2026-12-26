@@ -1,3 +1,4 @@
+import { ue } from '../sprache.js';
 import * as T from '../kern/texte.js';
 import * as M from '../kern/modell.js';
 import { vorlagenStat } from '../kern/statistik.js';
@@ -17,13 +18,13 @@ function vl(art, id) {
   const E = `<section class="card pad col g14">${handy() ? `<button class="link" data-a="geh" data-s="vorlagen">${I('chevron-left', 18)}Alle Vorlagen</button>` : ''}<div class="row sp wrap"><h2>${esc(v.name)}</h2><div class="row g8">${v.geaendert ? '<span class="tag">geändert</span>' : ''}${knopf('', 'vFav', { icon: 'star', art: v.fav ? 'k on' : 'k', titel: v.fav ? 'Kein Favorit mehr' : 'Als Favorit merken', d: { id: v.id } })}</div></div>${s ? `<p class="mu">${s.n} Mal geschickt, ${s.ant} Mal kam eine Antwort, ${s.te} Mal danach ein Termin.</p>` : ''}
   <div class="felder">${feld('v-n', 'Name', v.name)}${wahl('v-a', 'Anlass', T.ANLAESSE, v.anlass)}</div>${art === 'mail' ? feld('v-b', 'Betreff', v.betreff, { d: { i: 'vVorschau', halt: '' } }) : ''}${feld('v-t', 'Text', v.text, { zeilen: art === 'mail' ? 14 : 7, d: { i: 'vVorschau', halt: '' } })}
   <div><h3>Platzhalter einfügen</h3><div class="chips" style="margin-top:6px">${T.PLATZHALTER.map((p) => knopf(p, 'vPlatz', { art: 'k', d: { p } })).join('')}</div></div>
-  <div id="v-w"></div><div><h3>So sieht es aus</h3><div class="card pad pre mt" id="v-vor" style="background:var(--bg)"></div></div>
+  <div id="v-w"></div><div><h3>So sieht es aus</h3><div class="card pad pre mt" id="v-vor" translate="no" style="background:var(--bg)"></div></div>
   <div class="row wrap end">${knopf('Löschen', 'vWeg', { art: 'r', d: { id: v.id } })}${knopf('Kopie anlegen', 'vKopie', { icon: 'copy', d: { id: v.id } })}${!v.eigen && v.geaendert ? knopf('Standardtext zurückholen', 'vStandard', { d: { id: v.id } }) : ''}${knopf('Speichern', 'vSpeichern', { art: 'f', d: { id: v.id } })}</div></section>`;
   return handy() ? E : `<div class="vl">${L}${E}</div>`;
 }
 const gr = (t, X, v) => `<h3 style="padding:10px 12px 4px">${t}</h3>${X.map((x) => ze(x, v)).join('')}`, ze = (x, v) => `<button class="vi" data-a="geh" data-s="vorlagen" data-t="${esc(x.id)}"${v && v.id === x.id ? ' aria-current="true"' : ''}><span>${esc(x.name)}</span>${x.fav ? I('star', 15) : ''}</button>`;
 seiten.vorlagen.danach = () => { if ($('#v-t')) tippen.vVorschau(); };
-tippen.vVorschau = () => { const v = aus(), l = BSP(); $('#v-vor').textContent = [v.betreff && `Betreff: ${T.fuellen(v.betreff, l, A.s)}`, T.fuellen(v.text, l, A.s)].filter(Boolean).join('\n\n'); $('#v-w').innerHTML = T.textPruefen(v).map((w) => `<div class="banner" style="margin-bottom:6px"><span>${esc(w)}</span></div>`).join(''); };
+tippen.vVorschau = () => { const v = aus(), l = BSP(); $('#v-vor').textContent = [v.betreff && `${ue('Betreff')}: ${T.fuellen(v.betreff, l, A.s)}`, T.fuellen(v.text, l, A.s)].filter(Boolean).join('\n\n'); $('#v-w').innerHTML = T.textPruefen(v).map((w) => `<div class="banner" style="margin-bottom:6px"><span>${esc(w)}</span></div>`).join(''); };
 const aus = () => { const b = $('[data-a=vSpeichern]'), v = vorlagen().find((x) => x.id === b.dataset.id); return { ...v, name: $('#v-n') ? $('#v-n').value.trim() : v.name, anlass: $('#v-a') ? $('#v-a').value : v.anlass, betreff: $('#v-b') ? $('#v-b').value : '', text: $('#v-t').value }; };
 const rec = (v) => ({ id: v.id, art: v.art, anlass: v.anlass, name: v.name, betreff: v.betreff, text: v.text, fav: !!v.fav, ...(v.eigen ? { eigen: true } : {}) });
 akt.vSpeichern = async () => { const v = aus(), w = T.textPruefen(v); if (!v.name) throw new Error('Gib der Vorlage einen Namen.'); if (w.length && !(await frage('Trotzdem speichern?', w.join('\n'), 'Trotzdem speichern'))) return; tu(() => setze('vorlagen', rec(v)), 'Vorlage gespeichert'); };

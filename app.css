@@ -74,7 +74,8 @@ main{padding:calc(14px + env(safe-area-inset-top)) 16px 20px}main>.seite{gap:13p
 @media(max-width:1180px){.kform{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:860px){.kgs{gap:13px}.kfuss{position:sticky;bottom:-20px;margin:0 -16px -20px;padding:10px 16px;background:var(--sf);border-top:1px solid var(--ln)}.kfuss .btn{width:100%}.kform{gap:12px}}
 /* Google-Sterne, Ads, Tabelle, Karte */
-.stern{white-space:nowrap;font-weight:600}.stern i{font-style:normal;color:var(--st)}.stern .mu{font-weight:400}.tag.o{background:var(--os);color:var(--o)}.kp{display:inline-block;width:11px;height:11px;border-radius:50%;vertical-align:-1px}
+.befund{margin:8px 0 10px;padding:10px 12px 10px 28px;background:var(--bg);border-radius:10px}.ideen{padding-left:20px;margin:12px 0;display:flex;flex-direction:column;gap:12px}
+.stern{white-space:nowrap;font-weight:600}.stern i{font-style:normal;color:var(--st)}.stern .mu{font-weight:400}tr.unter td:nth-child(2){padding-left:26px;border-left:3px solid var(--ps)}.tag.team{background:var(--ps,var(--bg));color:var(--p);border:1px solid var(--p);gap:4px}.tag.team.n{color:var(--mu);border-color:var(--ln)}.tnotiz{border:1px solid var(--ln);border-radius:12px;padding:9px 12px;background:var(--bg);max-width:92%}.tnotiz.ich{align-self:flex-end}.tag.o{background:var(--os);color:var(--o)}.kp{display:inline-block;width:11px;height:11px;border-radius:50%;vertical-align:-1px}
 .ad{border:1px solid var(--ln);border-radius:10px;padding:10px 12px;margin-bottom:8px;background:var(--bg)}.ad .pre{margin:3px 0}.ad .link{padding:4px 0}
 .scoben{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:18px;align-items:stretch}.karte-karte{display:flex;flex-direction:column;overflow:hidden}#karte{flex:1;min-height:360px;position:relative;isolation:isolate}.karte-box{position:absolute;inset:0;font:inherit;background:var(--bg)}
 :root.dark .spalte{background:#151C1A}
@@ -83,3 +84,4 @@ main{padding:calc(14px + env(safe-area-inset-top)) 16px 20px}main>.seite{gap:13p
 .tw{overflow-x:auto}.tab{width:100%;border-collapse:collapse;min-width:900px}.tab td.num,.tab th{white-space:nowrap}.tab th{text-align:left;font-size:.87rem;font-weight:600;color:var(--mu);padding:10px 8px;border-bottom:1px solid var(--ln)}.tab td{padding:10px 8px;border-bottom:1px solid var(--ln);vertical-align:top}.tab tr:last-child td{border-bottom:0}.tab th:first-child,.tab td:first-child{padding-left:16px;width:44px}.tab td:nth-child(2){min-width:220px}.tab tbody tr:hover{background:var(--bg)}
 .tab .tag.tipp{min-height:0}.knopfname{background:none;border:0;padding:0;text-align:left;font-size:1rem}
 @media(max-width:1080px){.scoben{grid-template-columns:minmax(0,1fr)}}
+.ortknopf{padding-top:27px}@media(max-width:560px){.ortzeile{flex-wrap:wrap}.ortzeile .f1{flex-basis:100%}.ortknopf{padding-top:0}}

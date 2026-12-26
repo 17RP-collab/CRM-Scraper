@@ -1,5 +1,6 @@
 import { begriffe } from './umkreis.js';
 import { falte } from './text.js';
+import { BERUFE_EN } from './texte-en.js';
 /* Branchen-Vorschläge: Was bietest du an, und welche Firmen brauchen das? Alles nur ein Start, gesucht wird mit jedem Begriff. */
 const Z = { out: ['Outdoor', 'Outdoorladen, Campingbedarf, Trekkingausrüstung, Bergsportgeschäft, Sportgeschäft'], hand: ['Handwerk', 'Elektriker, Sanitär, Dachdecker, Maler, Tischler'], gastro: ['Gastronomie', 'Restaurant, Café, Bar, Catering'], schoen: ['Schönheit', 'Friseur, Kosmetikstudio, Nagelstudio, Barbershop'], gesund: ['Gesundheit', 'Zahnarzt, Physiotherapie, Heilpraktiker, Apotheke'], fit: ['Fitness', 'Fitnessstudio, Yogastudio, Personal Trainer, Tanzschule'], auto: ['Auto', 'Autohaus, Autowerkstatt, Reifenservice, Fahrschule'], immo: ['Immobilien', 'Immobilienmakler, Hausverwaltung, Bauträger, Architekt'], hotel: ['Hotels', 'Hotel, Pension, Ferienwohnung'], hoch: ['Hochzeit', 'Hochzeitslocation, Brautmode, Hochzeitsplaner, Florist'], recht: ['Beratung', 'Steuerberater, Rechtsanwalt, Unternehmensberatung'], laden: ['Einzelhandel', 'Modegeschäft, Möbelhaus, Juwelier, Fahrradladen'], indu: ['Industrie', 'Maschinenbau, Metallbau, Logistik, Großhandel'], buero: ['Büros', 'Unternehmensberatung, IT-Dienstleister, Werbeagentur, Coworking'], kinder: ['Kinder', 'Kindergarten, Nachhilfe, Musikschule'], tier: ['Tiere', 'Tierarzt, Hundeschule, Hundesalon'],
   okleid: ['Outdoor-Kleidung', 'Outdoorbekleidung, Sportbekleidung, Arbeitskleidung, Schuhgeschäft'], messer: ['Messer und Survival', 'Messergeschäft, Messerschmiede, Survival Shop, Armyshop'], flasche: ['Trinkflaschen und Zubehör', 'Haushaltswaren, Sportgeschäft, Geschenkeladen, Werbeartikel'], camp: ['Camping und Vanlife', 'Campingbedarf, Wohnmobilhändler, Campingplatz, Dachzelt'], angel: ['Angeln und Jagd', 'Angelgeschäft, Jagdausrüstung, Waffengeschäft'], berg: ['Klettern und Wandern', 'Bergsportgeschäft, Kletterhalle, Wanderausrüstung, Skigeschäft'], rad: ['Fahrrad', 'Fahrradladen, E-Bike-Händler, Fahrradwerkstatt'] };
@@ -30,10 +31,14 @@ const B = [
   ['personal', 'Personal', 'passende Mitarbeiter für offene Stellen', ['hand', 'gastro', 'gesund', 'indu', 'hotel'], 'Gute Leute zu finden dauert. Ich stelle Ihnen nur Bewerber vor, die wirklich passen.'],
   ['kasse', 'Kassen und Zahlung', 'Kassensysteme und Kartenzahlung', ['gastro', 'laden', 'schoen', 'hotel', 'tier'], 'Ich richte Kasse und Kartenzahlung ein und bin danach erreichbar, wenn etwas klemmt.'],
 ];
-export const BERUFE = B.map(([id, name, angebot, ziele, satz]) => ({ id, name, angebot, ziele, satz }));
+export const BERUFE = B.map(([id, name, angebot, ziele, satz]) => ({ id, name, angebot, ziele, satz, en: BERUFE_EN[id] }));
+export const angebotVon = (b, en) => (en ? b.en[0] : b.angebot);
 export const beruf = (id) => BERUFE.find((b) => b.id === id) || null;
 /* Zwei fertige Vorlagen je Branche. Sie landen als eigene Vorlagen im CRM und lassen sich frei ändern. */
-export const berufVorlagen = (b) => [
+export const berufVorlagen = (b, en) => (en ? [
+  { id: `p_${b.id}_mail`, art: 'mail', anlass: 'Erstkontakt', name: `${b.name}: First email`, betreff: 'An idea for {firma}', text: `{anrede},\n\nI came across {firma} and offer ${b.en[0]}.\n\n${b.en[1]}\n\nDo you have 10 minutes for a short call this week or next?{buchungssatz}\n\nBest regards\n{absender}\n\n{abmeldesatz}`, eigen: true, fav: true },
+  { id: `p_${b.id}_wa`, art: 'wa', anlass: 'Erstkontakt', name: `${b.name}: First WhatsApp`, betreff: '', text: `{anrede_kurz}, this is {ich}. I offer ${b.en[0]} and have an idea for {firma}. May I send you a little more about it?`, eigen: true, fav: true },
+] : [
   { id: `p_${b.id}_mail`, art: 'mail', anlass: 'Erstkontakt', name: `${b.name}: Erste Mail`, betreff: 'Idee für {firma}', text: `{anrede},\n\nich bin auf {firma} aufmerksam geworden und biete ${b.angebot}.\n\n${b.satz}\n\nHaben Sie diese oder nächste Woche 10 Minuten für ein kurzes Gespräch?{buchungssatz}\n\nViele Grüße\n{absender}\n\n{abmeldesatz}`, eigen: true, fav: true },
   { id: `p_${b.id}_wa`, art: 'wa', anlass: 'Erstkontakt', name: `${b.name}: Erste WhatsApp`, betreff: '', text: `{anrede_kurz}, hier ist {ich}. Ich biete ${b.angebot} und habe eine Idee für {firma}. Darf ich Ihnen kurz mehr dazu schicken?`, eigen: true, fav: true },
-];
+]);

@@ -20,12 +20,17 @@ export const istFrei = (d) => { const w = new Date(d).getDay(); return w === 0 |
 export const naechsterWerktag = (d = new Date()) => { let x = plusTage(tagStart(d), 1); while (istFrei(x)) x = plusTage(x, 1); return x; };
 export const abWerktag = (d) => { let x = tagStart(d); while (istFrei(x)) x = plusTage(x, 1); return x; };
 
-const f = (o) => new Intl.DateTimeFormat('de-DE', o);
-const F = { d: f({ day: '2-digit', month: '2-digit' }), dj: f({ day: '2-digit', month: '2-digit', year: 'numeric' }), t: f({ hour: '2-digit', minute: '2-digit' }), wl: f({ weekday: 'long', day: 'numeric', month: 'long' }), wk: f({ weekday: 'short', day: '2-digit', month: '2-digit' }), w: f({ weekday: 'long' }), m: f({ month: 'long', year: 'numeric' }) };
-export const fmt = Object.fromEntries(Object.entries(F).map(([k, x]) => [k, (d) => (d ? x.format(new Date(d)) : '')]));
-export const wann = (t, now = Date.now()) => { const n = tagDiff(t, now), u = fmt.t(t); return n === 0 ? `heute ${u}` : n === 1 ? `morgen ${u}` : n === -1 ? `gestern ${u}` : `${n > 1 && n < 7 ? fmt.w(t) : fmt.d(t)} ${u}`; };
-export const vor = (t, now = Date.now()) => { const n = -tagDiff(t, now); return n <= 0 ? 'heute' : n === 1 ? 'gestern' : `vor ${n} Tagen`; };
-export const terminText = (t) => (t ? `am ${fmt.w(t)}, ${fmt.dj(t)} um ${fmt.t(t)} Uhr` : '');
+/* Sprache der Oberfläche. Texte an Kunden richten sich nach der Vorlagensprache (terminText und fmtIn mit eigener Angabe). */
+export const sprache = { en: false, ort: 'de-DE' };
+export function zeitSprache(en) { sprache.en = !!en; sprache.ort = en ? 'en-GB' : 'de-DE'; }
+const formate = (ort) => { const f = (o) => new Intl.DateTimeFormat(ort, o); return { d: f({ day: '2-digit', month: '2-digit' }), dj: f({ day: '2-digit', month: '2-digit', year: 'numeric' }), t: f({ hour: '2-digit', minute: '2-digit' }), wl: f({ weekday: 'long', day: 'numeric', month: 'long' }), wk: f({ weekday: 'short', day: '2-digit', month: '2-digit' }), w: f({ weekday: 'long' }), m: f({ month: 'long', year: 'numeric' }) }; }, F = { de: formate('de-DE'), en: formate('en-GB') };
+export const fmtIn = (en, k, d) => (d ? F[en ? 'en' : 'de'][k].format(new Date(d)) : '');
+export const fmt = Object.fromEntries(Object.keys(F.de).map((k) => [k, (d) => fmtIn(sprache.en, k, d)]));
+const w = (de, en) => (sprache.en ? en : de);
+export const wann = (t, now = Date.now()) => { const n = tagDiff(t, now), u = fmt.t(t); return n === 0 ? `${w('heute', 'today')} ${u}` : n === 1 ? `${w('morgen', 'tomorrow')} ${u}` : n === -1 ? `${w('gestern', 'yesterday')} ${u}` : `${n > 1 && n < 7 ? fmt.w(t) : fmt.d(t)} ${u}`; };
+export const vor = (t, now = Date.now()) => { const n = -tagDiff(t, now); return n <= 0 ? w('heute', 'today') : n === 1 ? w('gestern', 'yesterday') : w(`vor ${n} Tagen`, `${n} days ago`); };
+export const terminText = (t, en = sprache.en) => { const x = (k) => fmtIn(en, k, t); return !t ? '' : en ? `on ${x('w')}, ${x('dj')} at ${x('t')}` : `am ${x('w')}, ${x('dj')} um ${x('t')} Uhr`; };
+export const ohneAm = (t) => t.replace(/^(am|on) /, '');
 
 /* Anrufzeiten: leer = passt, sonst der Grund */
 export function ruhezeit(s, d = new Date()) {
