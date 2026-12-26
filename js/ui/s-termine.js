@@ -1,7 +1,7 @@
 import * as M from '../kern/modell.js';
 import { TAG, fmt, tagStart, tagDiff, gleicherTag, wann } from '../kern/zeit.js';
 import * as G from '../google.js';
-import { A, $, esc, knopf, feld, kopf, leerText, seiten, akt, tippen, dialog, kundeLink, geldzeile, mehrz } from './app.js';
+import { A, INNEN, $, esc, knopf, feld, kopf, leerText, seiten, akt, tippen, dialog, kundeLink, geldzeile, mehrz } from './app.js';
 import { terminDialog } from './aktionen.js';
 import { suche } from '../kern/suche.js';
 seiten.termine = { titel: () => 'Termine', html() {
@@ -11,7 +11,7 @@ seiten.termine = { titel: () => 'Termine', html() {
   return `<div class="seite">${kopf('Termine', '', `${G.an('kal') && !G.bereit('kal') && !A.uebung ? knopf('Google verbinden', 'gVerbinden', { icon: 'refresh-cw' }) : ''}${knopf('Neuer Termin', 'terminNeu', { icon: 'plus', art: 'f' })}`)}
   ${offen.length ? `<section class="card karten"><div class="kopf"><h2>Ergebnis fehlt noch</h2></div>${offen.map((l) => `<div class="li"><div>${kundeLink(l)}<div class="warn sm">${esc(wann(l.termin))}</div></div><div class="row knoepfe">${knopf('Eintragen', 'terminWar', { art: 'f', d: { id: l.id } })}</div></div>`).join('')}</section>` : ''}
   ${tage.length ? tage.slice(0, 21).map((x) => `<section class="card karten"><div class="kopf row sp"><h2>${tagDiff(x.t) === 0 ? 'Heute' : tagDiff(x.t) === 1 ? 'Morgen' : fmt.wl(x.t)}</h2><span class="mu sm">${mehrz(x.z.length, 'Eintrag', 'Einträge')}</span></div>${x.z.map(zeile).join('')}</section>`).join('') : `<section class="card">${leerText('Keine Termine geplant.')}</section>`}
-  ${G.an('kal') ? '' : '<p class="mu sm">Mit Google Kalender siehst du hier auch deine anderen Termine und bekommst Erinnerungen am Handy. Einschalten kannst du das in den Einstellungen.</p>'}</div>`;
+  ${INNEN || G.an('kal') ? '' : '<p class="mu sm">Mit Google Kalender siehst du hier auch deine anderen Termine und bekommst Erinnerungen am Handy. Einschalten kannst du das in den Einstellungen.</p>'}</div>`;
 }, danach(id) { if (id) { const e = document.getElementById('t-' + id); if (e) e.scrollIntoView({ block: 'center' }); } } };
 const liste = (q) => (q.trim() ? suche(A.L, q) : A.L.filter((l) => !M.zu(l)).sort(M.nachPrio)).slice(0, 8).map((l) => `<button class="vi" data-a="terminFuer" data-id="${esc(l.id)}"><span>${esc(l.name)}</span><span class="mu sm">${esc(l.ort)}</span></button>`).join('') || leerText('Niemand gefunden.');
 akt.terminNeu = () => dialog({ titel: 'Termin mit wem?', html: `${feld('tn', 'Kunde suchen', '', { d: { i: 'tnSuche' } })}<div id="tnl">${liste('')}</div>` });

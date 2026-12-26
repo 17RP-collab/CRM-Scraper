@@ -6,7 +6,7 @@ import { ohneAntwort } from './kern/statistik.js';
 import * as Sp from './speicher.js';
 import * as G from './google.js';
 import * as Ab from './abgleich.js';
-import { A, $, esc, I, knopf, feld, kopf, seiten, akt, tippen, formular, haken, ger, aussehen, ausAdresse, zeichne, neu, rechne, geh, dialog, schliessen, toast, lauschen, rahmenTeile, zeitText, nurSichern, sichernJetzt, gerSetzen, THEMEN } from './ui/app.js';
+import { A, INNEN, $, esc, I, knopf, feld, kopf, seiten, akt, tippen, formular, haken, ger, aussehen, ausAdresse, zeichne, neu, rechne, geh, dialog, schliessen, toast, lauschen, rahmenTeile, zeitText, nurSichern, sichernJetzt, gerSetzen, THEMEN } from './ui/app.js';
 import { kalenderHolen, rueckrufeKalender } from './ui/aktionen.js';
 import './ui/s-heute.js';
 import { takt } from './ui/s-anrufen.js';
@@ -106,7 +106,7 @@ async function start() {
   aussehen(); lauschen(); const h = location.hash;
   if (h.startsWith('#koppeln=')) { A.koppelCode = h.slice(9); history.replaceState(null, '', location.pathname + '#/einstellungen'); }
   else { const m = G.rueckkehr(h); if (m !== null) { A.meldung = m; history.replaceState(null, '', location.pathname + (sessionStorage.getItem('lcc.weg') || '')); } else if (G.stillMoeglich(true)) { sessionStorage.setItem('lcc.weg', h); if (G.anmelden(true)) return; } }
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then((r) => { r.update().catch(() => {}); }).catch(() => {});
+  if (!INNEN && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then((r) => { r.update().catch(() => {}); }).catch(() => {});
   try { (await Sp.start()) === 'gesperrt' ? sperrbild() : await los(); } catch (e) { console.error(e); $('#app').hidden = true; $('#sperre').hidden = false; $('#sperre').innerHTML = `<div class="col g14" style="max-width:420px"><h1>Die App startet nicht</h1><p>Der Speicher des Browsers lässt sich nicht öffnen. Im privaten Fenster geht das nicht. Schließ andere Fenster vom CRM Scraper und lade neu.</p><p class="mu sm">${esc(e.message || e)}</p>${knopf('Neu laden', 'neuLaden', { art: 'f' })}</div>`; }
 }
 start();
