@@ -8,7 +8,7 @@ import { grab } from '../kern/papier.js';
 import { scoreSetzen } from '../kern/treffer.js';
 import { eigeneSetzen } from '../kern/formular.js';
 import * as Sp from '../speicher.js';
-export const VERSION = '3.3.0';
+export const VERSION = '3.4.0';
 /* Läuft die App im Add-on selbst? Dann gibt es keine Anmeldung bei Google, weil Google dorthin nicht zurückleitet. */
 export const INNEN = location.protocol === 'chrome-extension:';
 export const A = { S: null, s: null, L: [], je: {}, uebung: false, seite: 'heute', teil: '', entwurf: {}, wahl: new Set(), filter: {}, offen: {}, addon: null, addonWeb: false, fehler: '', gkal: [], lauf: null, geaendert: false };
