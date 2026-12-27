@@ -1,0 +1,43 @@
+/* Wiederkehrende Rechnungen und die Übergabe ans Steuerbüro */
+import * as B from '../kern/beleg.js';
+import * as Abo from '../kern/abo.js';
+import * as St from '../kern/steuer.js';
+import { neueId } from '../kern/modell.js';
+import { tagKey, sprache } from '../kern/zeit.js';
+import { csv } from '../kern/datei.js';
+import { xlsx, zip } from '../kern/xlsx.js';
+import { A, $, esc, knopf, feld, wahl, leerText, akt, wechsel, setze, ablegen, schmutzig, tu, neu, dialog, frage, toast, laden, schliessen, mehrz } from './app.js';
+const eur = (n) => B.eur(n, sprache.en), dat = (t) => B.dat(t, sprache.en), alle = () => Object.values(A.S.abos).filter(Abo.gueltigAbo);
+
+/* ---------- Wiederkehrend ---------- */
+/* Legt fällige Entwürfe an. Läuft beim Start, nach dem Abgleich und um Mitternacht. */
+export function aboLauf() {
+  if (!A.S || !A.s || A.s.aus.belege) return 0; const h = tagKey(), von = B.absender(A.s); let n = 0;
+  for (const a of alle()) for (const t of Abo.faellig(A.S, a, h)) { const e = Abo.entwurfAus(a, t, von, B.ich(A.s).ziel); A.S.belege[e.id] = e; n++; }
+  if (n) { schmutzig('belege'); neu(); toast(n === 1 ? 'Eine wiederkehrende Rechnung liegt als Entwurf bereit.' : `${n} wiederkehrende Rechnungen liegen als Entwurf bereit.`, [], 6000); } return n;
+}
+const offen = () => B.liste(A.S).filter((b) => B.entwurf(b) && b.abo);
+export const aboBanner = () => { const n = offen().length; return n ? `<div class="banner i"><span>${n === 1 ? 'Eine wiederkehrende Rechnung wartet als Entwurf auf dich.' : `${n} wiederkehrende Rechnungen warten als Entwurf auf dich.`}</span>${knopf('Entwürfe zeigen', 'belegF', { art: 'k', d: { f: 'entwurf' } })}</div>` : ''; };
+const wer = (a) => (A.je[a.k] ? A.je[a.k].name : a.vor.an.firma || a.vor.an.person || 'Ohne Namen');
+akt.abos = () => { const L = alle(), h = tagKey(); dialog({ titel: 'Wiederkehrende Rechnungen', breit: true, html: `<p class="mu">Ist der Tag da, liegt ein Entwurf bereit. Verschickt wird nichts von selbst.</p><section class="karten">${L.map((a) => { const n = Abo.naechster(a, h); return `<div class="li"><div style="min-width:0"><b translate="no">${esc(wer(a))}</b><div class="mu sm">${esc(`${Abo.TAKTE.find(([k]) => k === a.takt)[1]}, ${eur(B.summe(a.vor).brutto)}`)}</div><div class="mu sm">${a.pause ? 'Pausiert' : n ? `Nächste am ${dat(n)}` : 'Zu Ende'}</div></div><div class="row knoepfe">${knopf(a.pause ? 'Fortsetzen' : 'Pausieren', 'aboPause', { icon: a.pause ? 'play' : 'pause', art: 'k', d: { id: a.id } })}${knopf('Ändern', 'aboForm', { icon: 'pencil', art: 'k', d: { id: a.id } })}${knopf('', 'aboWeg', { icon: 'trash-2', art: 'k', titel: 'Löschen', d: { id: a.id } })}</div></div>`; }).join('') || leerText('Noch keine. Öffne bei einer Rechnung die drei Punkte und wähl „Regelmäßig schreiben“.')}</section>`, fuss: knopf('Fertig', 'zu') }); };
+/* Aus einer vorhandenen Rechnung */
+akt.aboAus = (d) => { const b = A.S.belege[d.id]; if (b.teil) return toast('Das geht nur mit normalen Rechnungen.'); A.ab = { id: '', k: b.k || '', takt: 'monat', ab: Abo.naechster({ takt: 'monat', ab: b.datum, vor: b }, tagKey()), bis: '', pause: false, vor: { an: { ...b.an }, pos: structuredClone(b.pos), text: b.text || '', schluss: b.schluss || '', st: b.st || '', ref: b.ref || '', pr: b.pr || '', skonto: b.skonto || null, klein: !!b.klein, satz: b.satz } }; aboForm(); };
+akt.aboForm = (d) => { A.ab = structuredClone(A.S.abos[d.id]); aboForm(); };
+function aboForm() { const a = A.ab; dialog({ titel: 'Regelmäßig schreiben', html: `<p><b translate="no">${esc(wer(a))}</b>, ${eur(B.summe(a.vor).brutto)}</p><p class="mu sm">${esc(a.vor.pos.map((p) => p.t).join(', '))}</p>${wahl('ab-takt', 'Wie oft?', Abo.TAKTE, a.takt)}<div class="felder">${feld('ab-ab', 'Erste Rechnung am', a.ab, { typ: 'date' })}${feld('ab-bis', 'Letzte spätestens am (freiwillig)', a.bis || '', { typ: 'date' })}</div><p class="mu sm">Preise und Leistungen kommen aus dieser Rechnung. Du kannst jeden Entwurf ändern, bevor er eine Nummer bekommt.</p>`, fuss: knopf('Speichern', 'aboLos', { art: 'f', icon: 'check' }) }); }
+akt.aboLos = () => { const a = A.ab, takt = $('#ab-takt').value, ab = $('#ab-ab').value, bis = $('#ab-bis').value; if (!/^\d{4}-\d\d-\d\d$/.test(ab)) throw new Error('Wann kommt die erste Rechnung?'); if (bis && bis < ab) throw new Error('Das Ende liegt vor dem Anfang.'); const alt = a.id ? A.S.abos[a.id] : null, geaendert = !alt || alt.ab !== ab || alt.takt !== takt; schliessen(); tu(() => setze('abos', { ...a, id: a.id || neueId(), takt, ab, bis, seit: geaendert ? (ab < tagKey() ? tagKey() : ab) : alt.seit || ab }), 'Gespeichert'); aboLauf(); };
+akt.aboPause = (d) => { const a = A.S.abos[d.id]; tu(() => setze('abos', { ...a, pause: !a.pause, ...(a.pause ? { seit: tagKey() } : {}) }), a.pause ? 'Läuft wieder' : 'Pausiert'); akt.abos(); aboLauf(); };
+akt.aboWeg = async (d) => { const a = A.S.abos[d.id]; if (await frage('Wiederkehrende Rechnung löschen?', 'Schon geschriebene Rechnungen und Entwürfe bleiben.', 'Löschen', { rot: true })) tu(() => ablegen('abos', a.id), 'Gelöscht'); akt.abos(); };
+
+/* ---------- Steuerbüro ---------- */
+function zeitraeume() { const h = tagKey(), j = +h.slice(0, 4), m = +h.slice(5, 7), z2 = (n) => String(n).padStart(2, '0'), ende = (J, M) => `${J}-${z2(M)}-${new Date(Date.UTC(J, M, 0)).getUTCDate()}`, vm = m === 1 ? [j - 1, 12] : [j, m - 1], q = Math.floor((m - 1) / 3), vq = q ? [j, q - 1] : [j - 1, 3], Q = ([J, k]) => [`${J}-${z2(k * 3 + 1)}-01`, ende(J, k * 3 + 3)]; return { vm: ['Letzter Monat', `${vm[0]}-${z2(vm[1])}-01`, ende(...vm)], dm: ['Dieser Monat', `${j}-${z2(m)}-01`, ende(j, m)], vq: ['Letztes Quartal', ...Q(vq)], dq: ['Dieses Quartal', ...Q([j, q])], dj: ['Dieses Jahr', `${j}-01-01`, `${j}-12-31`], vj: ['Letztes Jahr', `${j - 1}-01-01`, `${j - 1}-12-31`] }; }
+akt.steuer = () => { const Z = zeitraeume(), [, von, bis] = Z.vm; dialog({ titel: 'Für das Steuerbüro', html: `${wahl('st-z', 'Zeitraum', [...Object.entries(Z).map(([k, x]) => [k, x[0]]), ['', 'Eigener Zeitraum']], 'vm', { d: { c: 'stZeit' } })}<div class="felder">${feld('st-von', 'Von', von, { typ: 'date', d: { c: 'stTag' } })}${feld('st-bis', 'Bis', bis, { typ: 'date', d: { c: 'stTag' } })}</div><p id="st-n" class="mu"></p><p class="mu sm">Im Paket stecken alle Rechnungen als PDF mit E-Rechnung, dazu eine Liste der Rechnungen und eine der Zahlungen.</p>`, fuss: `${knopf('Nur Excel', 'steuerLos', { icon: 'download', d: { w: 'xlsx' } })}${knopf('Nur CSV', 'steuerLos', { icon: 'download', d: { w: 'csv' } })}${knopf('Paket laden (ZIP)', 'steuerLos', { icon: 'folder', art: 'f', d: { w: 'zip' } })}` }); stZahl(); };
+const stTage = () => { const von = $('#st-von').value, bis = $('#st-bis').value; if (![von, bis].every((t) => /^\d{4}-\d\d-\d\d$/.test(t)) || von > bis) throw new Error('Der Zeitraum passt nicht.'); return [von, bis]; };
+function stZahl() { let t; try { const [v, b] = stTage(), L = St.belegeIm(A.S, v, b); t = `${mehrz(L.length, 'Rechnung', 'Rechnungen')}, ${mehrz(St.zahlZeilen(A.S, v, b).length, 'Zahlung', 'Zahlungen')}`; } catch (e) { t = e.message; } $('#st-n').textContent = t; }
+wechsel.stZeit = (k) => { const z = zeitraeume()[k]; if (z) { $('#st-von').value = z[1]; $('#st-bis').value = z[2]; } stZahl(); }; wechsel.stTag = () => { $('#st-z').value = ''; stZahl(); };
+const rahmen = () => new Promise((r) => setTimeout(r)), zahlText = (v) => (typeof v === 'number' ? v.toFixed(2).replace('.', ',') : v);
+akt.steuerLos = async (d, el) => {
+  const [von, bis] = stTage(), L = St.belegeIm(A.S, von, bis), Z = St.zeilen(L, tagKey()), G = St.zahlZeilen(A.S, von, bis), name = `Rechnungen-${von}-bis-${bis}`; if (!L.length && !G.length) throw new Error('In diesem Zeitraum gibt es keine Rechnungen.');
+  const alsCsv = (k, R) => csv(k, R.map((z) => z.map(zahlText)));
+  if (d.w === 'xlsx') return laden(`${name}.xlsx`, xlsx(St.KOPF_RE, Z, 'Rechnungen'), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); if (d.w === 'csv') return laden(`${name}.csv`, alsCsv(St.KOPF_RE, Z), 'text/csv;charset=utf-8');
+  el.disabled = true; try { const D = [['Rechnungen.xlsx', xlsx(St.KOPF_RE, Z, 'Rechnungen')], ['Rechnungen.csv', alsCsv(St.KOPF_RE, Z)], ['Zahlungen.xlsx', xlsx(St.KOPF_ZA, G, 'Zahlungen')], ['Zahlungen.csv', alsCsv(St.KOPF_ZA, G)]]; for (const [i, b] of L.entries()) { D.push([`PDF/${B.dateiname(b)}`, B.pdf(b)]); if (i % 10 === 9) { if ($('#st-n')) $('#st-n').textContent = `${i + 1} von ${L.length} PDFs fertig`; await rahmen(); } } laden(`${name}.zip`, zip(D), 'application/zip'); toast('Paket geladen'); } finally { el.disabled = false; if ($('#st-n')) stZahl(); }
+};

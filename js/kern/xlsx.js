@@ -2,10 +2,10 @@
 const enc = new TextEncoder(), TAB = Uint32Array.from({ length: 256 }, (_, n) => { let c = n; for (let i = 0; i < 8; i++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c; });
 const crc = (u) => { let c = 0xffffffff; for (const b of u) c = TAB[(c ^ b) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
 export const x = (t) => String(t ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-/* ZIP ohne Kompression */
+/* ZIP ohne Kompression. D: [Name, Text oder Bytes] */
 export function zip(D) {
   const T = [], C = []; let p = 0; const w = (g, ...F) => { const u = new Uint8Array(g), v = new DataView(u.buffer); let o = 0; for (const [n, z] of F) { n === 2 ? v.setUint16(o, z, true) : v.setUint32(o, z, true); o += n; } return u; };
-  for (const [name, text] of D) { const n = enc.encode(name), d = enc.encode(text), c = crc(d), k = [[2, 20], [2, 0x800], [2, 0], [2, 0], [2, 0x21], [4, c], [4, d.length], [4, d.length], [2, n.length], [2, 0]]; T.push(w(30, [4, 0x04034b50], ...k), n, d); C.push(w(46, [4, 0x02014b50], [2, 20], ...k, [2, 0], [2, 0], [2, 0], [4, 0], [4, p]), n); p += 30 + n.length + d.length; }
+  for (const [name, text] of D) { const n = enc.encode(name), d = text instanceof Uint8Array ? text : enc.encode(text), c = crc(d), k = [[2, 20], [2, 0x800], [2, 0], [2, 0], [2, 0x21], [4, c], [4, d.length], [4, d.length], [2, n.length], [2, 0]]; T.push(w(30, [4, 0x04034b50], ...k), n, d); C.push(w(46, [4, 0x02014b50], [2, 20], ...k, [2, 0], [2, 0], [2, 0], [4, 0], [4, p]), n); p += 30 + n.length + d.length; }
   const cl = C.reduce((s, u) => s + u.length, 0), A = [...T, ...C, w(22, [4, 0x06054b50], [2, 0], [2, 0], [2, D.length], [2, D.length], [4, cl], [4, p], [2, 0])], out = new Uint8Array(A.reduce((s, u) => s + u.length, 0)); let o = 0; for (const u of A) { out.set(u, o); o += u.length; } return out;
 }
 const sp = (i) => { let s = ''; for (i++; i; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + ((i - 1) % 26)) + s; return s; }, H = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n', NS = 'http://schemas.openxmlformats.org/';

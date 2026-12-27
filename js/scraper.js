@@ -13,7 +13,7 @@ export const MAX = 5000;
 const WEB_GLEICH = 4, STUMM = 70e3, warte = (ms) => new Promise((r) => setTimeout(r, ms)), zufall = (a, b) => a + Math.random() * (b - a);
 let senden = () => {}, lauf = 0, nr = Date.now() % 1e9; const offen = new Map();
 const zeig = () => haken.scraper && haken.scraper();
-export const scLaeuft = () => !!((A.sc && A.sc.status === 'laeuft') || A.adsLauf);
+export const scLaeuft = () => !!((A.sc && A.sc.status === 'laeuft') || A.adsLauf || A.stLauf);
 
 /* ---------- Speichern: verschlüsselt auf dem Gerät, damit nach dem Neuladen nichts weg ist ---------- */
 /* Gespeichert wird im festen Takt, nicht erst wenn Ruhe ist: Beim Lesen der Websites kommt ständig etwas Neues, Ruhe gibt es dann nie. */
@@ -54,11 +54,11 @@ export async function vonSelbst() { const s = A.sc; if (!s || !s.lief || !A.addo
 /* Welche Firmen kamen schon in früheren Suchen vor? Nur Kennung und Tag, für „neu seit der letzten Suche“. */
 let gesehen = {}, sneu = false; const SEHMAX = 60000;
 /* Nur ein Fenster darf scrapen, sonst kämen sich zwei in die Quere */
-let schloss = null; const schlossHolen = () => { if (schloss || !navigator.locks) return Promise.resolve(true); return new Promise((ok) => { navigator.locks.request('lcc-scraper', { ifAvailable: true }, (l) => { if (!l) { ok(false); return undefined; } return new Promise((frei) => { schloss = frei; ok(true); }); }).catch(() => ok(true)); }); };
-const schlossFrei = () => setTimeout(() => { if (schloss && !scLaeuft()) { schloss(); schloss = null; } }, 1500);
+let schloss = null; export const schlossHolen = () => { if (schloss || !navigator.locks) return Promise.resolve(true); return new Promise((ok) => { navigator.locks.request('lcc-scraper', { ifAvailable: true }, (l) => { if (!l) { ok(false); return undefined; } return new Promise((frei) => { schloss = frei; ok(true); }); }).catch(() => ok(true)); }); };
+export const schlossFrei = () => setTimeout(() => { if (schloss && !scLaeuft()) { schloss(); schloss = null; } }, 1500);
 
 /* ---------- Aufträge an das Add-on ---------- */
-function auftrag(job, teil) {
+export function auftrag(job, teil) {
   return new Promise((ok) => {
     const n = ++nr, o = { teil, fertig: (r) => { clearTimeout(o.uhr); offen.delete(n); ok(r); }, wach: () => { clearTimeout(o.uhr); o.uhr = setTimeout(() => o.fertig({ ok: false, grund: 'stumm' }), STUMM); } };
     offen.set(n, o); o.wach(); senden({ art: 'job', job: { ...job, nr: n } });
@@ -71,7 +71,7 @@ export function ausAddon(d) {
   if (d.art === 'fertig') { if (d.liste && o.teil) o.teil(d.liste); return o.fertig({ ok: !!d.ok, grund: String(d.grund || '').slice(0, 20), erg: d.erg }); }
   o.wach(); if (d.art === 'teil' && o.teil) o.teil(d.liste);
 }
-const GRUND = { zu: 'Der Scraper-Tab wurde geschlossen.', stumm: 'Das Add-on antwortet nicht. Lade die Seite neu und prüf unter chrome://extensions, ob es an ist.', format: 'Die Seite ließ sich nicht lesen. Vielleicht hat sich dort etwas geändert.', netz: 'Die Seite war nicht erreichbar.', probe: 'Die Werbebibliothek von Facebook zeigt gerade nichts an, auch nicht für eine Firma, die sicher wirbt. Darum gilt jetzt niemand als „keine Ads“. Öffne facebook.com/ads/library einmal selbst in Chrome, bestätige die Fragen dort und klick dann hier auf „Weiter“.', bremse: 'Facebook bremst gerade, weil es viele Abfragen waren. Warte etwa eine Stunde und klick dann auf „Weiter“. Alles Bisherige bleibt.', alt: 'Das Add-on hat den Auftrag nicht angenommen. Bitte die neueste Version laden.' };
+export const GRUND = { zu: 'Der Scraper-Tab wurde geschlossen.', stumm: 'Das Add-on antwortet nicht. Lade die Seite neu und prüf unter chrome://extensions, ob es an ist.', format: 'Die Seite ließ sich nicht lesen. Vielleicht hat sich dort etwas geändert.', netz: 'Die Seite war nicht erreichbar.', probe: 'Die Werbebibliothek von Facebook zeigt gerade nichts an, auch nicht für eine Firma, die sicher wirbt. Darum gilt jetzt niemand als „keine Ads“. Öffne facebook.com/ads/library einmal selbst in Chrome, bestätige die Fragen dort und klick dann hier auf „Weiter“.', bremse: 'Facebook bremst gerade, weil es viele Abfragen waren. Warte etwa eine Stunde und klick dann auf „Weiter“. Alles Bisherige bleibt.', alt: 'Das Add-on hat den Auftrag nicht angenommen. Bitte die neueste Version laden.' };
 
 /* ---------- Der Lauf ---------- */
 /* Mittelpunkte: einer oder einer je Stadt aus der Liste */
@@ -89,13 +89,14 @@ export function starten(ein) {
   A.sc = { ein: e, plan: p, i: 0, T: {}, status: 'pause', phase: 'maps', modus: 'json', meldung: '', hindernis: '', ts: Date.now(), draussen: 0 }; A.scw = new Set(); if (A.uebung) return uebungsLauf(); treibe();
 }
 export function weiter(was) { const s = A.sc; if (!s || s.status === 'laeuft') return; if (was) s.ein = { ...s.ein, [was]: true }; if (was === 'web' || was === 'gads') s.ein.nurAds = false; if (s.adsNur) s.danach = true; if (A.uebung) return uebungsLauf(); treibe(); }
-export function scStopp(meldung = '') { lauf++; for (const o of [...offen.values()]) o.fertig({ ok: false, grund: 'stopp' }); if (A.sc && A.sc.status === 'laeuft') { A.sc.status = 'pause'; A.sc.meldung = meldung; A.sc.hindernis = ''; } if (A.adsLauf) A.adsLauf = null; if (A.sc) A.sc.lief = 0; senden({ art: 'stopp' }); schlossFrei(); merken(true); zeig(); }
+export function scStopp(meldung = '') { lauf++; for (const o of [...offen.values()]) o.fertig({ ok: false, grund: 'stopp' }); if (A.sc && A.sc.status === 'laeuft') { A.sc.status = 'pause'; A.sc.meldung = meldung; A.sc.hindernis = ''; } if (A.adsLauf) A.adsLauf = null; if (A.stLauf) { A.stLauf = null; if (haken.stellen) haken.stellen(); } if (A.sc) A.sc.lief = 0; senden({ art: 'stopp' }); schlossFrei(); merken(true); zeig(); }
+export const anAddon = (o) => senden(o);
 export const fensterZeigen = () => senden({ art: 'fenster' });
 export const erlauben = () => senden({ art: 'erlauben' });
 
 async function treibe() {
   if (!A.addon) { A.sc.meldung = 'Das Add-on ist nicht verbunden.'; return zeig(); }
-  if (A.adsLauf) scStopp(); if (!(await schlossHolen())) { A.sc.meldung = 'Der Scraper läuft schon in einem anderen Fenster der App.'; return zeig(); } await trefferNeu(); const s = A.sc; if (!s || s.status === 'laeuft') return; const meine = ++lauf, lebt = () => lauf === meine; s.status = 'laeuft'; s.meldung = ''; let fehl = 0;
+  if (A.adsLauf || A.stLauf) scStopp(); if (!(await schlossHolen())) { A.sc.meldung = 'Der Scraper läuft schon in einem anderen Fenster der App.'; return zeig(); } await trefferNeu(); const s = A.sc; if (!s || s.status === 'laeuft') return; const meine = ++lauf, lebt = () => lauf === meine; s.status = 'laeuft'; s.meldung = ''; let fehl = 0;
   const aus = (g) => { if (lebt()) scStopp(GRUND[g] || GRUND.netz); };
   /* Nur bestimmte Firmen auf Ads prüfen, danach geht es weiter wie vorher */
   if (s.adsNur) { s.webAn = false; if (!(await adsPhase(s, lebt, aus, s.adsNur))) return; delete s.adsNur; if (!s.danach) { s.status = offenes().maps ? 'pause' : 'fertig'; s.meldung = ''; senden({ art: 'fertigAlles' }); merken(); return zeig(); } }

@@ -18,7 +18,8 @@ function was(x) {
   const a = x.r.alt; if (x.s === 'kunden') { const f = werte(a, Object.fromEntries(x.teile.filter((t) => t.s === 'meta').map((t) => [t.r.alt.f, t.r.alt.v]))), n = x.teile.filter((t) => t.s === 'eintraege').length; return ['Kunde', 'users', f.firma || [f.vor, f.nach].filter(Boolean).join(' ') || f.mail || f.tel || 'Ohne Namen', [f.ort, n && mehrz(n, 'Eintrag', 'Einträge')].filter(Boolean).join(', ')]; }
   if (x.s === 'vorlagen') return a.seq ? ['Sequenz', 'repeat', a.seq.name, mehrz(a.seq.schritte.length, 'Schritt', 'Schritte')] : ['Vorlage', 'file-text', a.name, kurz(a.betreff || a.text)];
   if (x.s === 'meta') return ['Datei', 'folder', (a.v || {}).n, kundeName(a.k)]; if (x.s === 'eintraege') return ['Eintrag', 'text', kurz(M.eintragText(a)), kundeName(a.k)]; if (x.s === 'aufgaben') return ['Aufgabe', 'list-checks', a.t, kundeName(a.k)];
-  if (x.s === 'listen') return [a.kamp ? 'Kampagne' : 'Liste', a.kamp ? 'send' : 'list-checks', a.name, mehrz((a.ids || []).length, 'Kunde', 'Kunden')]; if (x.s === 'einwaende') return ['Einwand', 'message-circle', a.titel, kurz(a.text)]; if (x.s === 'belege') return ['Angebot', 'receipt', a.nr, (a.an || {}).firma || '']; return ['Ansicht', 'filter', a.name, ''];
+  if (x.s === 'listen') return [a.kamp ? 'Kampagne' : 'Liste', a.kamp ? 'send' : 'list-checks', a.name, mehrz((a.ids || []).length, 'Kunde', 'Kunden')]; if (x.s === 'einwaende') return ['Einwand', 'message-circle', a.titel, kurz(a.text)]; if (x.s === 'belege') return [a.nr ? 'Angebot' : 'Entwurf', 'receipt', a.nr || (a.an || {}).firma, a.nr ? (a.an || {}).firma || '' : '']; if (x.s === 'abos') return ['Wiederkehrende Rechnung', 'repeat', ((a.vor || {}).an || {}).firma, kundeName(a.k)]; if (x.s === 'rechte') return ['Nutzungsrecht', 'key-round', a.was, kundeName(a.k)];
+  if (x.s === 'projekte') return ['Projekt', 'folder', a.name, kundeName(a.k)]; if (x.s === 'pteile') return [{ aufgabe: 'Aufgabe', idee: 'Idee', datei: 'Datei', version: 'Datei', komm: 'Kommentar', kosten: 'Kosten' }[a.art] || 'Eintrag', a.art === 'aufgabe' ? 'list-checks' : a.art === 'idee' ? 'lightbulb' : a.art === 'komm' ? 'message-circle' : 'folder', a.n && a.art !== 'aufgabe' && a.art !== 'idee' ? a.n : kurz(a.t), (A.S.projekte[a.p] || {}).name || '']; return ['Ansicht', 'filter', a.name, ''];
 }
 export const korbZahl = () => P.korb(A.S).length;
 seiten.papierkorb = { titel: () => 'Papierkorb', html() {
@@ -63,7 +64,7 @@ akt.dopLos = () => {
   schliessen(); tu(() => {
     for (const n of N) {
       const l = M.baueLeads({ ...A.S, kunden: { [h]: A.S.kunden[h] } }, A.s)[0], p = D.plan(l, n); setze('kunden', { ...p.kunde, id: h }); for (const [k, v] of Object.entries(p.meta)) setzeMeta(h, k, v);
-      for (const s of ['eintraege', 'aufgaben', 'belege']) for (const r of Object.values(A.S[s])) if (!r.x && r.k === n.id) setze(s, { ...r, k: h });
+      for (const s of ['eintraege', 'aufgaben', 'belege', 'abos', 'projekte', 'rechte']) for (const r of Object.values(A.S[s])) if (!r.x && r.k === n.id) setze(s, { ...r, k: h });
       for (const r of Object.values(A.S.listen)) if (!r.x && Array.isArray(r.ids) && r.ids.includes(n.id)) setze('listen', { ...r, ids: [...new Set(r.ids.map((i) => (i === n.id ? h : i)))] });
       setze('eintraege', { id: M.neueId(), k: h, typ: 'notiz', t: p.notiz, ts: Date.now() }); kundenLoeschen([n.id]);
       const j = M.baueLeads({ ...A.S, kunden: { [h]: A.S.kunden[h] } }, A.s)[0]; if (j.eigeneStufe !== p.stufe) setze('eintraege', { id: M.neueId(), k: h, typ: 'status', stufe: p.stufe, ts: Date.now() + 1, auto: 1 });

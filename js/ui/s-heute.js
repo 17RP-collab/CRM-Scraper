@@ -9,6 +9,8 @@ import { aufgabenZeile } from './s-aufgaben.js';
 import { nachHeute } from './s-nach.js';
 import { teamHeute } from './s-team.js';
 import { belegeHeute } from './s-belege.js';
+import { rechteHeute } from './s-rechte.js';
+import { projekteHeute } from './s-projekte.js';
 import { antwortHeute } from './s-antwort.js';
 import { tourHinweis } from './s-tour.js';
 
@@ -33,7 +35,7 @@ seiten.heute = { titel: () => 'Heute', html() {
   ${jetzt.length > n ? `<button class="link" style="align-self:center" data-a="geh" data-s="triage">${mehrz(jetzt.length - n, 'weiterer Kunde', 'weitere Kunden')}</button>` : ''}
   ${an('tagesliste') && +A.s.tagesliste ? tagesListe() : ''}
   ${still.length ? block(`Seit ${mehrz(A.s.antwortTage, 'Tag', 'Tagen')} ohne Antwort`, still.slice(0, 5).map((l) => { const wa = l.nachrichten[0].typ === 'wa' && l.wa; return kurz(l, `${wa ? 'WhatsApp' : 'Mail'} vom ${fmt.d(l.nachrichten[0].ts)}`, wa || l.mail ? knopf('Nachfassen', 'nachrichtMit', { art: 'k', d: { id: l.id, art: wa ? 'wa' : 'mail', v: wa ? 'wa_link' : 'nachfass' } }) : knopf('Dran bleiben', 'wv', { art: 'k', d: { id: l.id } })); }).join(''), still.length > 5 ? `<button class="link" data-a="filter" data-f="antwort">Alle ${still.length}</button>` : '') : ''}
-  ${antwortHeute()}${an('belege') ? belegeHeute() : ''}
+  ${antwortHeute()}${rechteHeute()}${projekteHeute()}${an('belege') ? belegeHeute() : ''}
   ${offen.length ? block('Wie lief der Termin?', offen.map((l) => kurz(l, wann(l.termin), knopf('Eintragen', 'terminWar', { art: 'k', d: { id: l.id } }))).join('')) : ''}
   ${an('kontakt7') && lange.length ? block(`Seit ${A.s.kontaktTage} Tagen kein Kontakt`, lange.slice(0, 4).map((l) => kurz(l, l.letzterKontakt ? `Zuletzt am ${fmt.dj(l.letzterKontakt)}` : 'Noch nie', knopf('Dran bleiben', 'wv', { art: 'k', d: { id: l.id } }))).join(''), lange.length > 4 ? `<button class="link" data-a="filter" data-f="lange">Alle ${lange.length}</button>` : '') : ''}</div>
   <div class="col g18"><section class="card"><div class="kopf"><h2>Termine heute</h2></div>${[...term.map((l) => [l.termin, `<b>${esc(l.name)}</b><div class="row" style="margin-top:3px">${statusTag(l)}</div>`, l.id]), ...gk.map((e) => [e.s, `<b>${esc(e.titel)}</b><div class="mu sm">Google Kalender</div>`])].sort((a, b) => a[0] - b[0]).map(([t, h, id]) => `<${id ? `a href="#/termine/${encodeURIComponent(id)}"` : 'div'} class="row" style="padding:11px 18px;gap:16px;border-top:1px solid var(--ln);color:inherit;text-decoration:none"><b class="num" style="font-size:1.07rem;color:var(--p)">${fmt.t(t)}</b><div>${h}</div></${id ? 'a' : 'div'}>`).join('') || leerText('Heute keine Termine.')}</section>

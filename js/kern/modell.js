@@ -10,7 +10,7 @@ import { teamIndex, lage, weiter, zurueckgeholt } from './team.js';
 
 /* Dateien aus Versionen vor 2.1.1 tragen noch den alten Namen und bleiben lesbar */
 export const VON_UNS = ['CRM Scraper', 'Lead-Cockpit CRM'];
-export const SAMMLUNGEN = ['kunden', 'eintraege', 'aufgaben', 'meta', 'listen', 'vorlagen', 'skripte', 'einwaende', 'ansichten', 'einst', 'team', 'belege'];
+export const SAMMLUNGEN = ['kunden', 'eintraege', 'aufgaben', 'meta', 'listen', 'vorlagen', 'skripte', 'einwaende', 'ansichten', 'einst', 'team', 'belege', 'abos', 'projekte', 'pteile', 'rechte'];
 export const leer = () => Object.fromEntries(SAMMLUNGEN.map((k) => [k, {}]));
 export const neueId = () => Date.now().toString(36) + '-' + [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
@@ -19,7 +19,7 @@ export const STANDARD = {
   anrufVon: '08:00', anrufBis: '20:00', arbeitVon: '09:00', arbeitBis: '18:00', morgenUm: '08:30', kalRueckruf: false, terminDauer: 30, puffer: 0,
   rueckgaengig: 5, waAb: 3, ruheTage: 30, kontaktTage: 7, nachrichtenLimit: 50, blockMin: 25, pauseMin: 5, hinweisUm: '15:00',
   team: [], portfolio: '', pakete: [], sprache: 'de', kontakteTeam: true, beleg: {},
-  dealWert: 0, kosten: {}, bausteine: {}, aus: {}, scrape: null, beruf: '', stufen: null, suchen: [], laeufe: [], tagesliste: 10, antwortTage: 5, zielNachrichten: 10, scoreG: {}, belegVorlagen: [], signaturen: [], sigStd: '', sigName: '', eigeneFelder: [], bewertungslink: '',
+  dealWert: 0, kosten: {}, bausteine: {}, aus: {}, scrape: null, beruf: '', stufen: null, suchen: [], laeufe: [], tagesliste: 10, antwortTage: 5, zielNachrichten: 10, scoreG: {}, belegVorlagen: [], signaturen: [], sigStd: '', sigName: '', eigeneFelder: [], bewertungslink: '', pIch: '',
   /* Sequenzen: Schritte als [Tag nach dem Start, Art, Vorlage] */
   sequenzen: [{ id: 'standard', name: 'Mail, Erinnerung, Anruf', schritte: [[0, 'mail', 'erst'], [3, 'mail', 'nachfass'], [7, 'anruf', '']] }, { id: 'bewertung', name: 'Bewertungen als Aufhänger', schritte: [[0, 'mail', 'erst_bew'], [3, 'mail', 'nachfass'], [7, 'anruf', ''], [14, 'mail', 'nachfass2']] }],
   reihe: [[1, 'anruf'], [2, 'anruf'], [4, 'wa'], [7, 'anruf'], [14, 'mail']],

@@ -1,4 +1,5 @@
 /* Kundendaten: ein Formular für alles, was zur Firma gehört. Eigene Werte gehen immer vor den gescrapten. */
+import { ausEigenem } from './s-wolke.js';
 import { FELDER, FELD, GRUPPEN, eigene, wert, zeige, eingabe } from '../kern/formular.js';
 import * as M from '../kern/modell.js';
 import { dubletten } from '../kern/suche.js';
@@ -62,6 +63,6 @@ wechsel.dokDazu = async (_, d, el) => {
   for (const f of F) { if (f.size > 15e6) { toast(`${f.name} ist zu groß. Höchstens 15 MB.`); continue; } const id = await Sp.dokDazu(d.id, f); tu(() => setzeMeta(d.id, 'dok_' + id, { n: f.name.slice(0, 120), typ: f.type, g: f.size, ts: Date.now() }), 'Datei gespeichert'); }
 };
 akt.dokLaden = async (d) => {
-  let f = await Sp.dokLesen(d.dok); if (!f) { if (!G.bereit('drive')) return toast('Die Datei liegt auf dem anderen Gerät. Verbinde zuerst Google.', [['Verbinden', () => G.anmelden()]], 8000); toast('Die Datei wird geholt.'); f = await Ab.dokHolen(d.dok); await Sp.dokDazu(d.id, f, d.dok); } laden(f.name, f);
+  let f = await Sp.dokLesen(d.dok); if (!f) { const m = (A.je[d.id] || { m: {} }).m['dok_' + d.dok] || {}; f = await ausEigenem(d.dok, m); if (f) await Sp.dokDazu(d.id, f, d.dok); } if (!f) { if (!G.bereit('drive')) return toast('Die Datei liegt auf dem anderen Gerät. Verbinde zuerst Google.', [['Verbinden', () => G.anmelden()]], 8000); toast('Die Datei wird geholt.'); f = await Ab.dokHolen(d.dok); await Sp.dokDazu(d.id, f, d.dok); } laden(f.name, f);
 };
 akt.dokWeg = async (d) => { const x = A.je[d.id].m['dok_' + d.dok]; if (await frage('Datei löschen?', `„${x.n}“ kommt für 30 Tage in den Papierkorb.`, 'Löschen', { rot: true })) tu(() => ablegen('meta', M.metaId(d.id, 'dok_' + d.dok)), 'Datei gelöscht'); };

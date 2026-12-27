@@ -2,7 +2,7 @@
 import { zusammen, zurueckholen, SAMMLUNGEN } from './kern/modell.js';
 import { dateiPacken, dateiLesen, b64, ausB64, zufall } from './krypto.js';
 import { geheim, lokal, dokLesen, dokWeg } from './speicher.js';
-import { imKorb } from './kern/papier.js';
+import { dateienVon } from './kern/papier.js';
 import { tagKey } from './kern/zeit.js';
 import { behalte } from './kern/datei.js';
 import * as G from './google.js';
@@ -53,11 +53,13 @@ async function tagesSicherung(S, k, liste) {
 export const sicherungen = async () => nachDatum(await dateien()).map((f) => ({ id: f.id, tag: SICH.exec(f.name)[1] }));
 export async function sicherungHolen(S, id) { const k = await schluesselHolen(); if (!k) throw new Error('Koppel dieses Gerät zuerst mit dem anderen.'); const j = await dateiLesen(k, await G.holen(id)); if (!j || j.v !== 1 || !j.data) throw new Error('Diese Sicherung stammt aus einer neueren Version. Bitte die App neu laden.'); return zurueckholen(S, j.data); }
 /* Dokumente am Kunden: jedes eine eigene verschlüsselte Datei. Gemerkt wird, was hochgeladen ist. */
+/* Größere Videos bleiben auf dem Gerät oder gehen über Supabase */
+export const DRIVE_MAX = 6e7;
 async function dokumente(S, k, liste) {
-  const hoch = lokal.get('dokHoch', {}); for (const m of Object.values(S.meta)) {
-    if (!String(m.f || '').startsWith('dok_') && !/\|dok_/.test(m.id)) continue; const id = m.id.split('|dok_')[1], name = `crm-dok-${id}.lcc`, da = liste.find((f) => f.name === name);
-    if (imKorb(m)) continue; /* liegt noch im Papierkorb */ if (m.x || !m.v) { if (hoch[id] !== 'weg') { if (da) await G.entfernen(da.id); await dokWeg(id); hoch[id] = 'weg'; lokal.set('dokHoch', hoch); } continue; }
-    if (da) continue; const f = await dokLesen(id); if (!f) continue; await G.ablegen(name, await dateiPacken(k, { n: f.name, typ: f.type, d: b64(new Uint8Array(await f.arrayBuffer())) })); hoch[id] = 'ja'; lokal.set('dokHoch', hoch);
+  const hoch = lokal.get('dokHoch', {}); for (const m of dateienVon(S)) {
+    const id = m.id, name = `crm-dok-${id}.lcc`, da = liste.find((f) => f.name === name);
+    if (m.korb) continue; /* liegt noch im Papierkorb */ if (m.weg) { if (hoch[id] !== 'weg') { if (da) await G.entfernen(da.id); await dokWeg(id); hoch[id] = 'weg'; lokal.set('dokHoch', hoch); } continue; }
+    if (da || m.g > DRIVE_MAX) continue; const f = await dokLesen(id); if (!f) continue; await G.ablegen(name, await dateiPacken(k, { n: f.name, typ: f.type, d: b64(new Uint8Array(await f.arrayBuffer())) })); hoch[id] = 'ja'; lokal.set('dokHoch', hoch);
   }
 }
 export async function dokHolen(id) {
