@@ -99,3 +99,14 @@ main{padding:calc(14px + env(safe-area-inset-top)) 16px 20px}main>.seite{gap:13p
 .kagr{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 18px;background:var(--bg);border-top:1px solid var(--ln)}
 #tour{position:fixed;right:22px;bottom:22px;z-index:40;width:min(390px,calc(100vw - 24px));background:var(--sf);border:1px solid var(--p);border-radius:16px;padding:14px 18px 16px;display:grid;gap:8px;box-shadow:0 14px 40px rgba(0,0,0,.24)}#tour h2{outline:none}.tour-an{outline:3px solid var(--p);outline-offset:-2px}
 @media(max-width:860px){#tour{left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));width:auto}}
+/* Kunden-Projekte */
+.pkarte{color:var(--ink);text-decoration:none}.pkarte:hover{border-color:var(--p)}.pkarte .tag svg,.dkarte .tag svg{margin-right:4px}.pkarte>.row:last-child{margin-top:2px}
+.dgitter{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}.dkarte{overflow:hidden;display:flex;flex-direction:column}.dbild{display:grid;place-items:center;aspect-ratio:4/3;width:100%;padding:0;border:0;border-bottom:1px solid var(--ln);background:var(--ps);color:var(--p);cursor:pointer}.dbild img{width:100%;height:100%;object-fit:contain}
+.dgross{display:grid;place-items:center;min-height:180px;border-radius:12px;background:var(--ps);overflow:hidden}.dgross img,.dgross video{display:block;max-width:100%;max-height:56dvh}.dgross>.mu{padding:20px;text-align:center}
+.komm{border-left:3px solid var(--ln);padding-left:12px;overflow-wrap:anywhere}.pre{overflow-wrap:anywhere}
+.idee{overflow-wrap:anywhere}.idee.bunt{color:#1B2B27;border-color:rgba(0,0,0,.1)}.idee.bunt .mu{color:#4A5A55}.idee.bunt .btn{background:rgba(255,255,255,.75);color:#1B2B27;border-color:rgba(0,0,0,.18)}.idee.bunt .btn.f{background:#17766D;color:#fff}.idee.bunt .btn:not(.f) svg{color:#17766D}
+.drei-spalten{grid-auto-columns:minmax(230px,1fr)}
+/* Rechnungen */
+.felder.eng{grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
+fieldset.woerter{border:0;padding:0;margin:0;min-width:0;display:grid;gap:8px}fieldset.woerter legend{font-weight:600;font-size:.93rem;padding:0;margin-bottom:5px}
+@media(max-width:860px){.dgitter{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:11px}.drei-spalten{grid-auto-columns:84%}}
